@@ -15,10 +15,12 @@ import {
   ChevronLeft,
   ChevronRight,
   TrendingDown,
-  PlusCircle,
+  TrendingUp,
   X,
   Trash2,
   Globe,
+  Wallet,
+  PlusCircle,
 } from "lucide-react";
 
 export default function FinancialReports({ onOpenOrderDetail }) {
@@ -49,6 +51,13 @@ export default function FinancialReports({ onOpenOrderDetail }) {
   const [expenseCategory, setExpenseCategory] = useState("Bahan Baku");
   const [expenseDescription, setExpenseDescription] = useState("");
   const [submittingExpense, setSubmittingExpense] = useState(false);
+
+  // suntikan modal
+  const [showCapitalModal, setShowCapitalModal] = useState(false);
+  const [capitalAmount, setCapitalAmount] = useState("");
+  const [capitalSource, setCapitalSource] = useState("Modal Pribadi Owner");
+  const [capitalDescription, setCapitalDescription] = useState("");
+  const [submittingCapital, setSubmittingCapital] = useState(false);
 
   const fetchReport = async (
     overridePage = page,
@@ -169,6 +178,33 @@ export default function FinancialReports({ onOpenOrderDetail }) {
     }
   };
 
+  const handleAddCapital = async (e) => {
+    e.preventDefault();
+    if (!capitalAmount || Number(capitalAmount) <= 0) {
+      alert("Masukkan jumlah suntik modal yang valid");
+      return;
+    }
+    try {
+      setSubmittingCapital(true);
+      await api.post("/capitals", {
+        amount: Number(capitalAmount),
+        source: capitalSource,
+        description: capitalDescription,
+      });
+      alert("Suntik modal berhasil dicatat!");
+      setShowCapitalModal(false);
+      setCapitalAmount("");
+      setCapitalSource("Modal Pribadi Owner");
+      setCapitalDescription("");
+      fetchReport();
+      // fetchCapitals?.(1); // aktifkan jika ada tabel riwayat suntik modal
+    } catch (err) {
+      alert(err.response?.data?.message || "Gagal menyimpan suntik modal");
+    } finally {
+      setSubmittingCapital(false);
+    }
+  };
+
   const handleDeleteExpense = async (id, category, amount) => {
     if (
       !window.confirm(
@@ -224,69 +260,86 @@ export default function FinancialReports({ onOpenOrderDetail }) {
   return (
     <div className="space-y-6">
       {/* Top Banner, Filter, Refresh, dan Tombol Tambah Pengeluaran */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        {/* Baris 1: Judul & Tombol Aksi */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-              Laporan Finansial & Laba Bersih
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+              Laporan & Arus Kas
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Dihitung otomatis:{" "}
-              <span className="font-semibold text-emerald-600">
-                Laba Bersih = Omzet Total - Pengeluaran
-              </span>
-            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
-              onClick={() => setShowExpenseModal(true)}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+              type="button"
+              onClick={() => setShowCapitalModal(true)}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap"
             >
-              <PlusCircle className="w-3.5 h-3.5" />
+              <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>Suntik Modal</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowExpenseModal(true)}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap"
+            >
+              <PlusCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Input Pengeluaran</span>
             </button>
+
             <button
+              type="button"
               onClick={() => {
                 fetchReport();
                 fetchExpenses();
               }}
               disabled={refreshing}
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 shrink-0"
+              title="Segarkan Data"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 shrink-0"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-amber-500" : ""}`}
               />
-              <span>Segarkan Data</span>
+              <span className="hidden sm:inline">Segarkan Data</span>
             </button>
           </div>
         </div>
 
         {/* Global Date Filter Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          {/* Tab Preset 1 Baris (Horizontal Scroll di Mobile) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none -mx-1 px-1">
+            <span className="text-xs font-bold text-slate-500 mr-1 flex items-center gap-1 shrink-0">
               <Calendar className="w-3.5 h-3.5 text-amber-600" />
-              <span>Periode Filter:</span>
+              <span className="hidden sm:inline">Periode:</span>
             </span>
-            <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200">
-              {["today", "yesterday", "7days", "all"].map((preset) => (
+
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+              {[
+                { id: "today", label: "Hari Ini" },
+                { id: "yesterday", label: "Kemarin" },
+                { id: "7days", label: "7 Hari Terakhir" },
+                { id: "all", label: "Semua Waktu" },
+              ].map((preset) => (
                 <button
-                  key={preset}
+                  key={preset.id}
                   type="button"
-                  onClick={() => handlePresetChange(preset)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activePreset === preset ? "bg-amber-500 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+                  onClick={() => handlePresetChange(preset.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    activePreset === preset.id
+                      ? "bg-amber-500 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
                 >
-                  {preset === "today"
-                    ? "Hari Ini"
-                    : preset === "yesterday"
-                      ? "Kemarin"
-                      : preset === "7days"
-                        ? "7 Hari Terakhir"
-                        : "Semua Waktu"}
+                  {preset.label}
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+          </div>
+
+          {/* Input Tanggal Custom & Status Info */}
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            <div className="flex items-center justify-between sm:justify-start gap-1.5 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 w-full sm:w-auto">
               <input
                 type="date"
                 value={startDate}
@@ -305,16 +358,10 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                 className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer"
               />
             </div>
-          </div>
-          <div className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
-            {activePreset === "all" ? (
-              <span>Menampilkan seluruh data</span>
-            ) : (
-              <span>
-                Filter:{" "}
-                <strong className="text-slate-800">{startDate || "..."}</strong>{" "}
-                s/d{" "}
-                <strong className="text-slate-800">{endDate || "..."}</strong>
+
+            {activePreset === "all" && (
+              <span className="hidden xl:inline-block text-[11px] font-medium text-slate-500 bg-slate-100 px-2.5 py-1.5 rounded-xl whitespace-nowrap">
+                Semua data
               </span>
             )}
           </div>
@@ -327,7 +374,7 @@ export default function FinancialReports({ onOpenOrderDetail }) {
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-amber-300 transition-colors">
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">
-              Omzet Penjualan
+              Total Penjualan
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
               <DollarSign className="w-4 h-4" />
@@ -366,7 +413,7 @@ export default function FinancialReports({ onOpenOrderDetail }) {
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-rose-300 transition-colors">
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">
-              Pengeluaran
+              Total Pengeluaran
             </span>
             <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
               <TrendingDown className="w-4 h-4" />
@@ -384,7 +431,7 @@ export default function FinancialReports({ onOpenOrderDetail }) {
         <div className="bg-gradient-to-br from-emerald-500 to-teal-600 p-5 rounded-2xl text-white shadow-md shadow-emerald-500/20">
           <div className="flex items-center justify-between text-emerald-100 mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">
-              Laba Bersih
+              Sisa Kas
             </span>
             <div className="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
               <ArrowUpRight className="w-4 h-4" />
@@ -394,7 +441,7 @@ export default function FinancialReports({ onOpenOrderDetail }) {
             Rp {Number(summary.net_profit ?? 0).toLocaleString("id-ID")}
           </div>
           <div className="text-[11px] text-emerald-100 mt-1 font-medium">
-            <span>Margin: {summary.profit_margin}%</span>
+            <span>Total Saldo</span>
           </div>
         </div>
 
@@ -555,7 +602,7 @@ export default function FinancialReports({ onOpenOrderDetail }) {
       </div>
 
       {/* TABEL 1: Riwayat Transaksi Penjualan */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         <div className="pb-3 border-b border-slate-100">
           <h3 className="text-base font-bold text-slate-900">
             Riwayat Seluruh Transaksi Penjualan
@@ -570,8 +617,8 @@ export default function FinancialReports({ onOpenOrderDetail }) {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+              <table className="w-full min-w-[780px] text-left text-xs whitespace-nowrap">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 uppercase tracking-wider font-semibold">
                     <th className="py-3 px-3">No. Nota</th>
@@ -626,19 +673,25 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                         <td className="py-3 px-3 text-slate-700">
                           {ord.customer_name}
                           {ord.table_number && (
-                            <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
                               Meja {ord.table_number}
                             </span>
                           )}
                           {ord.online_order_id && (
-                            <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-mono">
+                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-mono">
                               {ord.online_order_id}
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-3">
                           <span
-                            className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${ord.order_type === "dine_in" ? "bg-amber-100 text-amber-800" : ord.order_type === "takeaway" ? "bg-orange-100 text-orange-800" : "bg-blue-100 text-blue-800"}`}
+                            className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${
+                              ord.order_type === "dine_in"
+                                ? "bg-amber-100 text-amber-800"
+                                : ord.order_type === "takeaway"
+                                  ? "bg-orange-100 text-orange-800"
+                                  : "bg-blue-100 text-blue-800"
+                            }`}
                           >
                             {ord.order_type === "dine_in"
                               ? "Dine-In"
@@ -672,7 +725,6 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                 </tbody>
               </table>
             </div>
-
             {pagination && pagination.last_page > 1 && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 text-xs">
                 <div className="text-slate-500">
@@ -722,12 +774,12 @@ export default function FinancialReports({ onOpenOrderDetail }) {
       </div>
 
       {/* TABEL 2: Riwayat Pengeluaran (Kas Keluar) */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div>
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <TrendingDown className="w-4 h-4 text-rose-500" />
-              Riwayat Pengeluaran (Kas Keluar)
+              <TrendingDown className="w-4 h-4 text-rose-500 shrink-0" />
+              <span>Riwayat Pengeluaran (Kas Keluar)</span>
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Catatan belanja bahan baku, komisi platform OFD, operasional, dan
@@ -736,13 +788,12 @@ export default function FinancialReports({ onOpenOrderDetail }) {
           </div>
           <button
             onClick={() => setShowExpenseModal(true)}
-            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
+            className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span> Pengeluaran Baru</span>
+            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>Pengeluaran Baru</span>
           </button>
         </div>
-
         {loadingExpenses ? (
           <div className="py-8 text-center text-slate-500 text-xs">
             Memuat data pengeluaran...
@@ -756,8 +807,8 @@ export default function FinancialReports({ onOpenOrderDetail }) {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+              <table className="w-full min-w-[680px] text-left text-xs whitespace-nowrap">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 uppercase tracking-wider font-semibold">
                     <th className="py-3 px-3">Waktu</th>
@@ -796,7 +847,11 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                       </td>
                       <td className="py-3 px-3">
                         <span
-                          className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${exp.category === "Komisi OFD / Platform" ? "bg-blue-100 text-blue-800" : "bg-rose-100 text-rose-800"}`}
+                          className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] inline-block ${
+                            exp.category === "Komisi OFD / Platform"
+                              ? "bg-blue-100 text-blue-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
                         >
                           {exp.category}
                         </span>
@@ -804,7 +859,7 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                       <td className="py-3 px-3 font-semibold text-slate-800">
                         {exp.user?.name || "Kasir"}
                       </td>
-                      <td className="py-3 px-3 text-slate-600 italic">
+                      <td className="py-3 px-3 text-slate-600 italic whitespace-normal min-w-[160px] max-w-[240px]">
                         {exp.description || "-"}
                       </td>
                       <td className="py-3 px-3 text-right font-bold text-rose-600">
@@ -830,7 +885,6 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                 </tbody>
               </table>
             </div>
-
             {expensePagination && expensePagination.last_page > 1 && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100 text-xs">
                 <div className="text-slate-500">
@@ -961,6 +1015,99 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                   className="px-5 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 cursor-pointer disabled:opacity-50"
                 >
                   {submittingExpense ? "Simpan..." : "Simpan Pengeluaran"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Suntik Modal (Kas Masuk Owner) */}
+      {showCapitalModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-emerald-600" />
+                Catat Suntik Modal (Kas Masuk Owner)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCapitalModal(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCapital} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Jumlah Suntik Modal (Rp)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  value={capitalAmount}
+                  onChange={(e) => setCapitalAmount(e.target.value)}
+                  placeholder="Contoh: 500000"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Sumber / Tujuan Modal
+                </label>
+                <select
+                  value={capitalSource}
+                  onChange={(e) => setCapitalSource(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="Modal Pribadi Owner">
+                    Modal Pribadi Owner (Kas Utama)
+                  </option>
+                  <option value="Tambahan Modal Laci">
+                    Tambahan Modal Laci / Kembalian Kasir
+                  </option>
+                  <option value="Dana Talangan Belanja">
+                    Dana Talangan Belanja Stok / Bahan
+                  </option>
+                  <option value="Investasi / Partner">
+                    Investasi / Tambahan Modal Partner
+                  </option>
+                  <option value="Lainnya">Lain-Lain</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Catatan / Keterangan
+                </label>
+                <textarea
+                  rows="2"
+                  value={capitalDescription}
+                  onChange={(e) => setCapitalDescription(e.target.value)}
+                  placeholder="Contoh: Suntik modal awal bulan untuk belanja stok bahan baku..."
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCapitalModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingCapital}
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 cursor-pointer disabled:opacity-50"
+                >
+                  {submittingCapital ? "Menyimpan..." : "Simpan Modal"}
                 </button>
               </div>
             </form>

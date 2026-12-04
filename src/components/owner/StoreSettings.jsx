@@ -176,10 +176,7 @@ export default function StoreSettings() {
               <h3 className="text-sm font-bold text-slate-900">
                 Kelola Profil Restoran & Struk
               </h3>
-              <p className="text-xs text-slate-500">
-                Nama restoran, alamat, dan pesan penutup pada struk cetak
-                pelanggan
-              </p>
+  
             </div>
           </div>
 
@@ -263,10 +260,7 @@ export default function StoreSettings() {
               <h3 className="text-sm font-bold text-slate-900">
                 Pengaturan Operasional Layanan POS
               </h3>
-              <p className="text-xs text-slate-500">
-                Konfigurasi biaya layanan Dine-In, kemasan Takeaway, dan channel
-                Online
-              </p>
+    
             </div>
           </div>
 
@@ -493,15 +487,7 @@ export default function StoreSettings() {
         </div>
 
         {/* Submit Button */}
-        <div className="flex items-center justify-between pt-2">
-          <button
-            type="button"
-            onClick={handleResetToSeeder}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Database ke Seeder Murni</span>
-          </button>
+        <div className="flex items-center justify-end pt-2">
           <button
             type="submit"
             disabled={loading}
