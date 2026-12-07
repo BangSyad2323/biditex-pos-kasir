@@ -9,9 +9,35 @@ use Illuminate\Validation\ValidationException;
 use App\Models\User;
 use App\Models\Shift;
 use App\Models\Order;
+use App\Models\Expense;
 
 class AuthController extends Controller
 {
+    /**
+     * Helper internal untuk menghitung kalkulasi live laci shift aktif
+     */
+    private function attachShiftLiveMetrics(?Shift $shift): ?Shift
+    {
+        if (! $shift) {
+            return null;
+        }
+
+        $cashSales     = (float) Order::where('shift_id', $shift->id)->where('payment_method', 'cash')->sum('total_amount');
+        $qrisSales     = (float) Order::where('shift_id', $shift->id)->where('payment_method', 'qris')->sum('total_amount');
+        $totalSales    = (float) Order::where('shift_id', $shift->id)->sum('total_amount');
+        $orderCount    = (int)   Order::where('shift_id', $shift->id)->count();
+        $shiftExpenses = (float) Expense::where('shift_id', $shift->id)->where('type', 'out')->sum('amount');
+
+        $shift->current_cash_sales      = $cashSales;
+        $shift->current_qris_sales      = $qrisSales;
+        $shift->current_total_sales     = $totalSales;
+        $shift->current_orders_count    = $orderCount;
+        $shift->current_shift_expenses  = $shiftExpenses;
+        $shift->expected_cash_in_drawer = (float) $shift->starting_cash + $cashSales - $shiftExpenses;
+
+        return $shift;
+    }
+
     /**
      * Single Login Entry Point for Owner and Cashier.
      */
@@ -43,22 +69,11 @@ class AuthController extends Controller
         $token = $user->createToken('kasirku_token', [$user->role])->plainTextToken;
 
         // Check active cashier shift with live calculations
-        $activeShift = Shift::where('user_id', $user->id)
-            ->where('status', 'open')
-            ->first();
-
-        if ($activeShift) {
-            $cashSales  = (float) Order::where('shift_id', $activeShift->id)->where('payment_method', 'cash')->sum('total_amount');
-            $qrisSales  = (float) Order::where('shift_id', $activeShift->id)->where('payment_method', 'qris')->sum('total_amount');
-            $totalSales = (float) Order::where('shift_id', $activeShift->id)->sum('total_amount');
-            $orderCount = (int)   Order::where('shift_id', $activeShift->id)->count();
-
-            $activeShift->current_cash_sales      = $cashSales;
-            $activeShift->current_qris_sales      = $qrisSales;
-            $activeShift->current_total_sales     = $totalSales;
-            $activeShift->current_orders_count    = $orderCount;
-            $activeShift->expected_cash_in_drawer = (float) $activeShift->starting_cash + $cashSales;
-        }
+        $activeShift = $this->attachShiftLiveMetrics(
+            Shift::where('user_id', $user->id)
+                ->where('status', 'open')
+                ->first()
+        );
 
         return response()->json([
             'message'      => 'Login berhasil',
@@ -81,23 +96,13 @@ class AuthController extends Controller
      */
     public function user(Request $request)
     {
-        $user        = $request->user();
-        $activeShift = Shift::where('user_id', $user->id)
-            ->where('status', 'open')
-            ->first();
+        $user = $request->user();
 
-        if ($activeShift) {
-            $cashSales  = (float) Order::where('shift_id', $activeShift->id)->where('payment_method', 'cash')->sum('total_amount');
-            $qrisSales  = (float) Order::where('shift_id', $activeShift->id)->where('payment_method', 'qris')->sum('total_amount');
-            $totalSales = (float) Order::where('shift_id', $activeShift->id)->sum('total_amount');
-            $orderCount = (int)   Order::where('shift_id', $activeShift->id)->count();
-
-            $activeShift->current_cash_sales      = $cashSales;
-            $activeShift->current_qris_sales      = $qrisSales;
-            $activeShift->current_total_sales     = $totalSales;
-            $activeShift->current_orders_count    = $orderCount;
-            $activeShift->expected_cash_in_drawer = (float) $activeShift->starting_cash + $cashSales;
-        }
+        $activeShift = $this->attachShiftLiveMetrics(
+            Shift::where('user_id', $user->id)
+                ->where('status', 'open')
+                ->first()
+        );
 
         return response()->json([
             'user'         => $user,

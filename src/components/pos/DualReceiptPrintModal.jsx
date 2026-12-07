@@ -10,6 +10,8 @@ export default function DualReceiptPrintModal({
   if (!isOpen || !order) return null;
 
   const isOnline = order.order_type === "online";
+  const displayTotal =
+    Number(order.total_amount) || Number(order.ofd_gross_amount) || 0;
 
   return (
     <div
@@ -26,15 +28,18 @@ export default function DualReceiptPrintModal({
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
+
           /* Hide EVERYTHING by default */
           body * {
             visibility: hidden !important;
           }
+
           /* Show ONLY the dual receipt wrapper and ALL its descendants */
           #dual-receipt-print-wrapper,
           #dual-receipt-print-wrapper * {
             visibility: visible !important;
           }
+
           /* Position the receipt wrapper to fill the page */
           #dual-receipt-print-wrapper {
             display: block !important;
@@ -46,11 +51,13 @@ export default function DualReceiptPrintModal({
             padding: 0 !important;
             background: white !important;
           }
+
           /* Page break between customer and kitchen receipts */
           .receipt-page-break {
             page-break-after: always !important;
             break-after: page !important;
           }
+
           /* Ensure modals, overlays, nav bars, etc don't interfere */
           .fixed:not(#dual-receipt-print-wrapper),
           [class*="bottom-nav"],
@@ -62,17 +69,15 @@ export default function DualReceiptPrintModal({
       `}</style>
 
       {/* ========================================================================= */}
-      {/* SECTION 1: STRUK PELANGGAN (CUSTOMER RECEIPT)                              */}
+      {/* SECTION 1: STRUK PELANGGAN (CUSTOMER RECEIPT) */}
       {/* ========================================================================= */}
       <div className="receipt-page-break p-4 max-w-[80mm] mx-auto font-mono text-[11px] text-slate-900 leading-tight space-y-3 bg-white">
         {/* Header Toko */}
-
         {isOnline && order.online_order_id && (
-            <div className="flex justify-between font-bold text-slate-900">
-          
-              <span>{order.online_order_id}</span>
-            </div>
-          )}
+          <div className="flex justify-between font-bold text-slate-900">
+            <span>{order.online_order_id}</span>
+          </div>
+        )}
         <div className="text-center space-y-1">
           <h2 className="font-bold text-sm font-sans text-slate-900 tracking-tight">
             {tenant?.name || "Restoran Berkah Nusantara"}
@@ -89,8 +94,6 @@ export default function DualReceiptPrintModal({
         </div>
 
         <div className="border-t border-dashed border-slate-400 my-2"></div>
-
-        
 
         {/* Meta Info */}
         <div className="space-y-0.5 text-[10px] text-slate-700">
@@ -114,16 +117,12 @@ export default function DualReceiptPrintModal({
             <span>Kasir:</span>
             <span>{order.cashier_name}</span>
           </div>
-
           <div className="flex justify-between">
             <span>{isOnline ? "Driver / Pemesan:" : "Pelanggan:"}</span>
             <span className="font-bold text-slate-900">
               {order.customer_name}
             </span>
           </div>
-
-          
-
           <div className="flex justify-between">
             <span>Layanan:</span>
             <span className="font-bold uppercase text-slate-900">
@@ -142,19 +141,42 @@ export default function DualReceiptPrintModal({
         <div className="space-y-2">
           {order.items?.map((item, idx) => (
             <div key={idx} className="space-y-0.5">
-              <div className="flex justify-between font-semibold">
-                <span>{item.name}</span>
-                <span>Rp {Number(item.subtotal).toLocaleString("id-ID")}</span>
-              </div>
-              <div className="flex justify-between text-[10px] text-slate-600">
-                <span>
-                  {item.quantity}x @ Rp{" "}
-                  {Number(item.price).toLocaleString("id-ID")}
-                </span>
-                {item.portion && item.portion !== "Standard" && (
-                  <span className="italic">[{item.portion}]</span>
-                )}
-              </div>
+              {isOnline ? (
+                /* Tampilan Khusus Online: Tanpa harga satuan & subtotal menu */
+                <>
+                  <div className="flex justify-between font-semibold">
+                    <span>{item.name}</span>
+                    <span className="font-bold text-slate-900">
+                      {item.quantity}x
+                    </span>
+                  </div>
+                  {item.portion && item.portion !== "Standard" && (
+                    <div className="text-[10px] text-slate-600 italic">
+                      [{item.portion}]
+                    </div>
+                  )}
+                </>
+              ) : (
+                /* Tampilan Dine-In & Takeaway: Lengkap dengan harga */
+                <>
+                  <div className="flex justify-between font-semibold">
+                    <span>{item.name}</span>
+                    <span>
+                      Rp {Number(item.subtotal).toLocaleString("id-ID")}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[10px] text-slate-600">
+                    <span>
+                      {item.quantity}x @ Rp{" "}
+                      {Number(item.price).toLocaleString("id-ID")}
+                    </span>
+                    {item.portion && item.portion !== "Standard" && (
+                      <span className="italic">[{item.portion}]</span>
+                    )}
+                  </div>
+                </>
+              )}
+
               {item.notes && (
                 <div className="text-[10px] text-slate-700 italic">
                   * Catatan: {item.notes}
@@ -168,32 +190,38 @@ export default function DualReceiptPrintModal({
 
         {/* Totals */}
         <div className="space-y-1 text-xs">
-          <div className="flex justify-between">
-            <span>Subtotal:</span>
-            <span>Rp {Number(order.subtotal).toLocaleString("id-ID")}</span>
-          </div>
-
-          {order.service_fee > 0 && (
-            <div className="flex justify-between text-[10px] text-slate-700">
-              <span>Biaya Layanan Dine-In:</span>
-              <span>
-                Rp {Number(order.service_fee).toLocaleString("id-ID")}
-              </span>
-            </div>
+          {!isOnline && (
+            <>
+              <div className="flex justify-between">
+                <span>Subtotal:</span>
+                <span>Rp {Number(order.subtotal).toLocaleString("id-ID")}</span>
+              </div>
+              {order.service_fee > 0 && (
+                <div className="flex justify-between text-[10px] text-slate-700">
+                  <span>Biaya Layanan Dine-In:</span>
+                  <span>
+                    Rp {Number(order.service_fee).toLocaleString("id-ID")}
+                  </span>
+                </div>
+              )}
+              {order.packaging_fee > 0 && (
+                <div className="flex justify-between text-[10px] text-slate-700">
+                  <span>Biaya Kemasan Takeaway:</span>
+                  <span>
+                    Rp {Number(order.packaging_fee).toLocaleString("id-ID")}
+                  </span>
+                </div>
+              )}
+            </>
           )}
 
-          {order.packaging_fee > 0 && (
-            <div className="flex justify-between text-[10px] text-slate-700">
-              <span>Biaya Kemasan Takeaway:</span>
-              <span>
-                Rp {Number(order.packaging_fee).toLocaleString("id-ID")}
-              </span>
-            </div>
-          )}
-
-          <div className="flex justify-between font-bold text-sm text-slate-900 pt-1 border-t border-slate-300">
-            <span>TOTAL:</span>
-            <span>Rp {Number(order.total_amount).toLocaleString("id-ID")}</span>
+          <div
+            className={`flex justify-between font-bold text-sm text-slate-900 ${
+              !isOnline ? "pt-1 border-t border-slate-300" : ""
+            }`}
+          >
+            <span>{isOnline ? "TOTAL TAGIHAN:" : "TOTAL:"}</span>
+            <span>Rp {displayTotal.toLocaleString("id-ID")}</span>
           </div>
         </div>
 
@@ -209,7 +237,6 @@ export default function DualReceiptPrintModal({
                 : order.payment_method}
             </span>
           </div>
-
           {order.payment_method === "cash" ? (
             <>
               <div className="flex justify-between">
@@ -251,7 +278,7 @@ export default function DualReceiptPrintModal({
       </div>
 
       {/* ========================================================================= */}
-      {/* SECTION 2: STRUK DAPUR (KITCHEN TICKET)                                    */}
+      {/* SECTION 2: STRUK DAPUR (KITCHEN TICKET) */}
       {/* ========================================================================= */}
       <div className="p-4 max-w-[80mm] mx-auto font-mono text-slate-900 leading-tight space-y-4 bg-white">
         {/* Header Dapur */}
@@ -276,19 +303,16 @@ export default function DualReceiptPrintModal({
                 ? "🥡 TAKEAWAY (BUNGKUS)"
                 : `🛵 ONLINE (${order.online_channel || "DELIVERY"})`}
           </div>
-
           {order.table_number && (
             <div className="text-sm font-bold text-slate-900 mt-1">
               MEJA: {order.table_number}
             </div>
           )}
-
           {isOnline && order.online_order_id && (
             <div className="text-xs font-bold text-slate-900 mt-1">
               RESI: {order.online_order_id}
             </div>
           )}
-
           <div className="text-xs text-slate-800 mt-0.5">
             {isOnline ? "Driver:" : "Pelanggan:"} {order.customer_name}
           </div>

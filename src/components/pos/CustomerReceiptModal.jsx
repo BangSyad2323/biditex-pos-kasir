@@ -9,6 +9,7 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
   };
 
   const isOnline = order.order_type === 'online';
+  const displayTotal = Number(order.total_amount) || Number(order.ofd_gross_amount) || 0;
 
   return (
     <div
@@ -143,22 +144,37 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
           <div className="space-y-2">
             {order.items?.map((item, idx) => (
               <div key={idx} className="space-y-0.5">
-                <div className="flex justify-between font-semibold">
-                  <span>{item.name}</span>
-                  <span>Rp {Number(item.subtotal).toLocaleString('id-ID')}</span>
-                </div>
-                <div className="flex justify-between text-[10px] text-slate-500">
-                  <span>
-                    {item.quantity}x @ Rp {Number(item.price).toLocaleString('id-ID')}
-                  </span>
-                  {item.portion && item.portion !== 'Standard' && (
-                    <span className="italic">[{item.portion}]</span>
-                  )}
-                </div>
+                {isOnline ? (
+                  /* Tampilan Khusus Online: Tanpa harga satuan & subtotal menu */
+                  <>
+                    <div className="flex justify-between font-semibold">
+                      <span>{item.name}</span>
+                      <span className="font-bold text-slate-900">{item.quantity}x</span>
+                    </div>
+                    {item.portion && item.portion !== 'Standard' && (
+                      <div className="text-[10px] text-slate-500 italic">[{item.portion}]</div>
+                    )}
+                  </>
+                ) : (
+                  /* Tampilan Dine-In & Takeaway: Lengkap dengan harga */
+                  <>
+                    <div className="flex justify-between font-semibold">
+                      <span>{item.name}</span>
+                      <span>Rp {Number(item.subtotal).toLocaleString('id-ID')}</span>
+                    </div>
+                    <div className="flex justify-between text-[10px] text-slate-500">
+                      <span>
+                        {item.quantity}x @ Rp {Number(item.price).toLocaleString('id-ID')}
+                      </span>
+                      {item.portion && item.portion !== 'Standard' && (
+                        <span className="italic">[{item.portion}]</span>
+                      )}
+                    </div>
+                  </>
+                )}
+
                 {item.notes && (
-                  <div className="text-[10px] text-amber-700 italic">
-                    * Catatan: {item.notes}
-                  </div>
+                  <div className="text-[10px] text-amber-700 italic">* Catatan: {item.notes}</div>
                 )}
               </div>
             ))}
@@ -168,28 +184,34 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
 
           {/* Rincian Subtotal & Total */}
           <div className="space-y-1 text-xs">
-            <div className="flex justify-between">
-              <span>Subtotal:</span>
-              <span>Rp {Number(order.subtotal).toLocaleString('id-ID')}</span>
-            </div>
-
-            {order.service_fee > 0 && (
-              <div className="flex justify-between text-[10px] text-slate-600">
-                <span>Biaya Layanan Dine-In:</span>
-                <span>Rp {Number(order.service_fee).toLocaleString('id-ID')}</span>
-              </div>
+            {!isOnline && (
+              <>
+                <div className="flex justify-between">
+                  <span>Subtotal:</span>
+                  <span>Rp {Number(order.subtotal).toLocaleString('id-ID')}</span>
+                </div>
+                {order.service_fee > 0 && (
+                  <div className="flex justify-between text-[10px] text-slate-600">
+                    <span>Biaya Layanan Dine-In:</span>
+                    <span>Rp {Number(order.service_fee).toLocaleString('id-ID')}</span>
+                  </div>
+                )}
+                {order.packaging_fee > 0 && (
+                  <div className="flex justify-between text-[10px] text-slate-600">
+                    <span>Biaya Kemasan Takeaway:</span>
+                    <span>Rp {Number(order.packaging_fee).toLocaleString('id-ID')}</span>
+                  </div>
+                )}
+              </>
             )}
 
-            {order.packaging_fee > 0 && (
-              <div className="flex justify-between text-[10px] text-slate-600">
-                <span>Biaya Kemasan Takeaway:</span>
-                <span>Rp {Number(order.packaging_fee).toLocaleString('id-ID')}</span>
-              </div>
-            )}
-
-            <div className="flex justify-between font-bold text-sm text-slate-900 pt-1 border-t border-slate-200">
-              <span>TOTAL:</span>
-              <span>Rp {Number(order.total_amount).toLocaleString('id-ID')}</span>
+            <div
+              className={`flex justify-between font-bold text-sm text-slate-900 ${
+                !isOnline ? 'pt-1 border-t border-slate-200' : ''
+              }`}
+            >
+              <span>{isOnline ? 'TOTAL TAGIHAN:' : 'TOTAL:'}</span>
+              <span>Rp {displayTotal.toLocaleString('id-ID')}</span>
             </div>
           </div>
 
@@ -205,7 +227,6 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
                   : order.payment_method}
               </span>
             </div>
-
             {order.payment_method === 'cash' ? (
               <>
                 <div className="flex justify-between">

@@ -4,18 +4,21 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Models\Shift;
 use App\Models\Order;
+use App\Models\Expense;
 
 class ShiftController extends Controller
 {
     /**
      * Get active shift for current cashier/owner
      */
-    public function active(Request $request)
+   public function active(Request $request)
     {
         $user = $request->user();
+
         $shift = Shift::where('user_id', $user->id)
             ->where('status', 'open')
             ->first();
@@ -25,23 +28,29 @@ class ShiftController extends Controller
         }
 
         // Live shift calculations
-        $cashSales = Order::where('shift_id', $shift->id)
+        $cashSales = (float) Order::where('shift_id', $shift->id)
             ->where('payment_method', 'cash')
             ->sum('total_amount');
 
-        $totalSales = Order::where('shift_id', $shift->id)
+        $totalSales = (float) Order::where('shift_id', $shift->id)
             ->sum('total_amount');
 
         $orderCount = Order::where('shift_id', $shift->id)->count();
 
-        $shift->current_cash_sales = (float) $cashSales;
-        $shift->current_total_sales = (float) $totalSales;
+        // Hitung pengeluaran kas selama shift berlangsung tanpa filter user_id (agar semua kas keluar toko ikut memotong laci)
+       // Di dalam method active() dan close() pada ShiftController.php:
+$shiftExpenses = (float) Expense::where('shift_id', $shift->id)
+    ->where('type', 'out')
+    ->sum('amount');
+
+        $shift->current_cash_sales = $cashSales;
+        $shift->current_total_sales = $totalSales;
         $shift->current_orders_count = $orderCount;
-        $shift->expected_cash_in_drawer = (float) ($shift->starting_cash + $cashSales);
+        $shift->current_shift_expenses = $shiftExpenses;
+        $shift->expected_cash_in_drawer = (float) ($shift->starting_cash + $cashSales - $shiftExpenses);
 
         return response()->json(['active_shift' => $shift]);
     }
-
     /**
      * Open Shift: Input Modal Awal Laci Kasir
      */
@@ -53,7 +62,6 @@ class ShiftController extends Controller
 
         $user = $request->user();
 
-        // Check if there is already an open shift
         $existing = Shift::where('user_id', $user->id)
             ->where('status', 'open')
             ->first();
@@ -80,7 +88,10 @@ class ShiftController extends Controller
     }
 
     /**
-     * Close Shift: Input uang fisik laci di akhir shift + Rekap selisih
+     * Close Shift: Input uang fisik laci di akhir shift + Otomatis sesuaikan Saldo Riil
+     */
+    /**
+     * Close Shift: Input uang fisik laci di akhir shift + Otomatis sesuaikan Saldo Riil
      */
     public function close(Request $request)
     {
@@ -90,6 +101,7 @@ class ShiftController extends Controller
         ]);
 
         $user = $request->user();
+
         $shift = Shift::where('user_id', $user->id)
             ->where('status', 'open')
             ->first();
@@ -100,45 +112,71 @@ class ShiftController extends Controller
             ], 404);
         }
 
-        $cashSales = Order::where('shift_id', $shift->id)
-            ->where('payment_method', 'cash')
-            ->sum('total_amount');
+        return DB::transaction(function () use ($request, $user, $shift) {
+            $endedAt = Carbon::now();
 
-        $startingCash = (float) $shift->starting_cash;
-        $expectedEnding = $startingCash + (float) $cashSales;
-        $actualEnding = (float) $request->actual_ending_cash;
-        $difference = $actualEnding - $expectedEnding;
+            $cashSales = (float) Order::where('shift_id', $shift->id)
+                ->where('payment_method', 'cash')
+                ->sum('total_amount');
 
-        $differenceStatus = 'balanced';
-        if ($difference > 0) $differenceStatus = 'surplus';
-        if ($difference < 0) $differenceStatus = 'shortage';
+            // Pengeluaran yang diambil dari laci selama shift buka (tanpa filter user_id)
+            // Di dalam method active() dan close() pada ShiftController.php:
+$shiftExpenses = (float) Expense::where('shift_id', $shift->id)
+    ->where('type', 'out')
+    ->sum('amount');
 
-        $shift->update([
-            'ended_at'             => Carbon::now(),
-            'expected_ending_cash' => $expectedEnding,
-            'actual_ending_cash'   => $actualEnding,
-            'difference'           => $difference,
-            'difference_status'    => $differenceStatus,
-            'notes'                => $request->notes,
-            'status'               => 'closed',
-        ]);
+            $startingCash = (float) $shift->starting_cash;
+            $expectedEnding = $startingCash + $cashSales - $shiftExpenses;
+            $actualEnding = (float) $request->actual_ending_cash;
+            $difference = $actualEnding - $expectedEnding;
 
-        return response()->json([
-            'message' => 'Shift kasir berhasil ditutup.',
-            'recap'   => [
-                'shift_id'             => $shift->id,
-                'cashier_name'         => $shift->user_name,
-                'started_at'           => $shift->started_at,
-                'ended_at'             => $shift->ended_at,
-                'starting_cash'        => $startingCash,
-                'cash_sales'           => (float) $cashSales,
+            $differenceStatus = 'balanced';
+            if ($difference > 0) $differenceStatus = 'surplus';
+            if ($difference < 0) $differenceStatus = 'shortage';
+
+            $shift->update([
+                'ended_at'             => $endedAt,
                 'expected_ending_cash' => $expectedEnding,
                 'actual_ending_cash'   => $actualEnding,
                 'difference'           => $difference,
                 'difference_status'    => $differenceStatus,
-                'notes'                => $shift->notes,
-            ],
-        ]);
+                'notes'                => $request->notes,
+                'status'               => 'closed',
+            ]);
+
+            // Otomatis sesuaikan Saldo Kas Riil di tabel expenses jika ada selisih
+            if ($difference != 0) {
+                $isSurplus = $difference > 0;
+                $noteText = $request->notes ? " | Catatan: {$request->notes}" : "";
+
+                Expense::create([
+                    'tenant_id'   => $user->tenant_id,
+                    'user_id'     => $user->id,
+                    'type'        => $isSurplus ? 'in' : 'out',
+                    'category'    => $isSurplus ? 'Selisih Laci Kasir (Lebih)' : 'Selisih Laci Kasir (Kurang)',
+                    'amount'      => abs($difference),
+                    'description' => "Penyesuaian tutup shift #{$shift->id} ({$shift->user_name}){$noteText}",
+                ]);
+            }
+
+            return response()->json([
+                'message' => 'Shift kasir berhasil ditutup dan saldo kas telah disesuaikan.',
+                'recap'   => [
+                    'shift_id'             => $shift->id,
+                    'cashier_name'         => $shift->user_name,
+                    'started_at'           => $shift->started_at,
+                    'ended_at'             => $shift->ended_at,
+                    'starting_cash'        => $startingCash,
+                    'cash_sales'           => $cashSales,
+                    'shift_expenses'       => $shiftExpenses,
+                    'expected_ending_cash' => $expectedEnding,
+                    'actual_ending_cash'   => $actualEnding,
+                    'difference'           => $difference,
+                    'difference_status'    => $differenceStatus,
+                    'notes'                => $shift->notes,
+                ],
+            ]);
+        });
     }
 
     /**

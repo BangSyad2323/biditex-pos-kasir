@@ -10,34 +10,57 @@ use App\Models\Shift;
 class ExpenseController extends Controller
 {
     /**
-     * Ambil daftar pengeluaran per tenant
+     * Ambil daftar mutasi kas (Pengeluaran & Suntik Modal) per tenant dalam satu tabel
      */
     public function index(Request $request)
     {
         $tenantId = $request->user()->tenant_id;
-        
-        $expenses = Expense::where('tenant_id', $tenantId)
-            ->with(['user' => function($query) {
-                $query->select('id', 'name'); // Select aman untuk nama user
-            }])
-            ->orderBy('created_at', 'desc')
-            ->paginate(15);
+
+        $query = Expense::where('tenant_id', $tenantId)
+            ->with(['user' => function ($query) {
+                $query->select('id', 'name');
+            }]);
+
+        // Opsional: filter berdasarkan periode tanggal jika dikirim frontend
+        if ($request->filled('start_date') && $request->start_date !== 'all') {
+            $query->whereDate('created_at', '>=', $request->start_date);
+        }
+        if ($request->filled('end_date') && $request->end_date !== 'all') {
+            $query->whereDate('created_at', '<=', $request->end_date);
+        }
+
+        // Opsional: filter berdasarkan tipe ('in' / 'out') jika dibutuhkan
+        if ($request->filled('type') && in_array($request->type, ['in', 'out'])) {
+            $query->where('type', $request->type);
+        }
+
+        $perPage = (int) $request->input('per_page', 15);
+        $expenses = $query->orderBy('created_at', 'desc')->paginate($perPage);
 
         return response()->json($expenses);
     }
 
     /**
-     * Simpan pengeluaran baru (Kas Keluar)
+     * Simpan mutasi kas baru: 'out' (Pengeluaran) atau 'in' (Suntik Modal)
      */
     public function store(Request $request)
     {
         $request->validate([
-            'amount' => 'required|numeric|min:1',
-            'category' => 'required|string|max:50',
+            'type'        => 'nullable|in:in,out', // Default 'out' jika tidak dikirim (aman untuk PosScreen)
+            'amount'      => 'required|numeric|min:1',
+            'category'    => 'required|string|max:50',
             'description' => 'nullable|string',
         ]);
 
         $user = $request->user();
+        $type = $request->input('type', 'out');
+
+        // Keamanan ekstra: hanya Owner yang boleh mencatat Suntik Modal ('in')
+        if ($type === 'in' && $user->role !== 'owner') {
+            return response()->json([
+                'message' => 'Hanya Owner yang dapat menambahkan suntik modal.',
+            ], 403);
+        }
 
         // Cari shift aktif user jika ada (untuk pencatatan laci kasir)
         $activeShift = Shift::where('tenant_id', $user->tenant_id)
@@ -46,35 +69,41 @@ class ExpenseController extends Controller
             ->first();
 
         $expense = Expense::create([
-            'tenant_id' => $user->tenant_id,
-            'shift_id' => $activeShift ? $activeShift->id : null,
-            'user_id' => $user->id,
-            'amount' => $request->amount,
-            'category' => $request->category,
+            'tenant_id'   => $user->tenant_id,
+            'type'        => $type,
+            'shift_id'    => $activeShift ? $activeShift->id : null,
+            'user_id'     => $user->id,
+            'amount'      => $request->amount,
+            'category'    => $request->category,
             'description' => $request->description,
         ]);
 
+        $message = $type === 'in'
+            ? 'Suntik modal berhasil ditambahkan ke saldo kas.'
+            : 'Pengeluaran berhasil dicatat.';
+
         return response()->json([
-            'message' => 'Pengeluaran berhasil dicatat',
-            'data' => $expense
+            'message' => $message,
+            'data'    => $expense->load('user:id,name'),
         ], 201);
     }
 
     /**
-     * Hapus data pengeluaran (Khusus Owner)
+     * Hapus data mutasi kas / pengeluaran (Khusus Owner)
      */
     public function destroy(Request $request, $id)
     {
-        // Pengecekan keamanan: Hanya owner yang boleh menghapus riwayat pengeluaran
         if ($request->user()->role !== 'owner') {
-            return response()->json(['message' => 'Anda tidak memiliki akses untuk menghapus pengeluaran.'], 403);
+            return response()->json([
+                'message' => 'Anda tidak memiliki akses untuk menghapus data kas ini.',
+            ], 403);
         }
 
-        $expense = Expense::where('tenant_id', $request->user()->tenant_id)
-            ->findOrFail($id);
-
+        $expense = Expense::where('tenant_id', $request->user()->tenant_id)->findOrFail($id);
         $expense->delete();
 
-        return response()->json(['message' => 'Data pengeluaran berhasil dihapus']);
+        return response()->json([
+            'message' => 'Data catatan kas berhasil dihapus.',
+        ]);
     }
 }

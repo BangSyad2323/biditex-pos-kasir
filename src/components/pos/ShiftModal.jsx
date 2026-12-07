@@ -1,13 +1,21 @@
-import React, { useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
-import api from '../../services/api';
-import { Coins, Clock, AlertTriangle, CheckCircle2, X, ArrowRight, ShieldAlert } from 'lucide-react';
+import React, { useState } from "react";
+import { useAuth } from "../../context/AuthContext";
+import api from "../../services/api";
+import {
+  Coins,
+  Clock,
+  AlertTriangle,
+  CheckCircle2,
+  X,
+  ArrowRight,
+  ShieldAlert,
+} from "lucide-react";
 
 export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
   const { user, activeShift, setActiveShift, refreshContext } = useAuth();
-  const [startingCash, setStartingCash] = useState('');
-  const [actualEndingCash, setActualEndingCash] = useState('');
-  const [notes, setNotes] = useState('');
+  const [startingCash, setStartingCash] = useState("");
+  const [actualEndingCash, setActualEndingCash] = useState("");
+  const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [closingRecap, setClosingRecap] = useState(null);
@@ -18,20 +26,22 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
   const handleOpenShift = async (e) => {
     e.preventDefault();
     if (!startingCash || isNaN(Number(startingCash))) {
-      setError('Masukkan nominal modal awal kasir.');
+      setError("Masukkan nominal modal awal kasir.");
       return;
     }
 
     try {
       setLoading(true);
       setError(null);
-      const res = await api.post('/shifts/open', { starting_cash: parseFloat(startingCash) });
+      const res = await api.post("/shifts/open", {
+        starting_cash: parseFloat(startingCash),
+      });
       setActiveShift(res.data.shift);
       await refreshContext();
       if (onShiftUpdated) onShiftUpdated(res.data.shift);
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal membuka shift kasir.');
+      setError(err.response?.data?.message || "Gagal membuka shift kasir.");
     } finally {
       setLoading(false);
     }
@@ -40,24 +50,24 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
   // Close Shift
   const handleCloseShift = async (e) => {
     e.preventDefault();
-    if (actualEndingCash === '' || isNaN(Number(actualEndingCash))) {
-      setError('Masukkan nominal uang fisik yang dihitung di laci.');
+    if (actualEndingCash === "" || isNaN(Number(actualEndingCash))) {
+      setError("Masukkan nominal uang fisik yang dihitung di laci.");
       return;
     }
 
     try {
       setLoading(true);
       setError(null);
-      const res = await api.post('/shifts/close', {
+      const res = await api.post("/shifts/close", {
         actual_ending_cash: parseFloat(actualEndingCash),
-        notes
+        notes,
       });
       setClosingRecap(res.data.recap);
       setActiveShift(null);
       await refreshContext();
       if (onShiftUpdated) onShiftUpdated(null);
     } catch (err) {
-      setError(err.response?.data?.message || 'Gagal menutup shift kasir.');
+      setError(err.response?.data?.message || "Gagal menutup shift kasir.");
     } finally {
       setLoading(false);
     }
@@ -69,21 +79,33 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
         {/* Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
           <div className="flex items-center gap-2.5">
-            <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-              activeShift ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
-            }`}>
+            <div
+              className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                activeShift
+                  ? "bg-amber-100 text-amber-700"
+                  : "bg-emerald-100 text-emerald-700"
+              }`}
+            >
               <Coins className="w-4 h-4" />
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-sm">
-                {activeShift ? 'Tutup Shift Kasir (Closing)' : 'Buka Shift Kasir (Modal Awal)'}
+                {activeShift
+                  ? "Tutup Shift Kasir (Closing)"
+                  : "Buka Shift Kasir (Modal Awal)"}
               </h3>
               <p className="text-[11px] text-slate-500">
-                Kasir: <span className="font-semibold text-slate-700">{user?.name}</span>
+                Kasir:{" "}
+                <span className="font-semibold text-slate-700">
+                  {user?.name}
+                </span>
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -102,44 +124,72 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
               <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-2">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
-              <h4 className="font-bold text-slate-900 text-base">Shift Kasir Berhasil Ditutup</h4>
-              <p className="text-xs text-slate-500 mt-0.5">Rekapitulasi fisik laci kasir telah tercatat di sistem</p>
+              <h4 className="font-bold text-slate-900 text-base">
+                Shift Kasir Berhasil Ditutup
+              </h4>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Rekapitulasi fisik laci kasir telah tercatat di sistem
+              </p>
             </div>
 
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
               <div className="flex justify-between text-slate-600">
                 <span>Modal Awal:</span>
                 <span className="font-medium text-slate-800">
-                  Rp {Number(closingRecap.starting_cash).toLocaleString('id-ID')}
+                  Rp{" "}
+                  {Number(closingRecap.starting_cash).toLocaleString("id-ID")}
                 </span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Penjualan Tunai:</span>
                 <span className="font-medium text-slate-800">
-                  +Rp {Number(closingRecap.cash_sales).toLocaleString('id-ID')}
+                  +Rp {Number(closingRecap.cash_sales).toLocaleString("id-ID")}
                 </span>
               </div>
               <div className="flex justify-between text-slate-800 font-semibold pt-1 border-t border-slate-200">
                 <span>Ekspektasi Uang di Laci:</span>
-                <span>Rp {Number(closingRecap.expected_ending_cash).toLocaleString('id-ID')}</span>
+                <span>
+                  Rp{" "}
+                  {Number(closingRecap.shift_expenses || 0) > 0 && (
+                    <div className="flex justify-between text-rose-600">
+                      <span>Pengeluaran Kas Shift:</span>
+                      <span className="font-medium">
+                        -Rp{" "}
+                        {Number(closingRecap.shift_expenses).toLocaleString(
+                          "id-ID",
+                        )}
+                      </span>
+                    </div>
+                  )}
+                </span>
               </div>
               <div className="flex justify-between text-slate-900 font-bold">
                 <span>Uang Fisik Closing:</span>
-                <span>Rp {Number(closingRecap.actual_ending_cash).toLocaleString('id-ID')}</span>
+                <span>
+                  Rp{" "}
+                  {Number(closingRecap.actual_ending_cash).toLocaleString(
+                    "id-ID",
+                  )}
+                </span>
               </div>
-              
-              <div className={`p-2.5 rounded-lg flex items-center justify-between font-bold text-xs mt-2 ${
-                closingRecap.difference_status === 'balanced'
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : closingRecap.difference_status === 'surplus'
-                  ? 'bg-blue-100 text-blue-800'
-                  : 'bg-rose-100 text-rose-800'
-              }`}>
+
+              <div
+                className={`p-2.5 rounded-lg flex items-center justify-between font-bold text-xs mt-2 ${
+                  closingRecap.difference_status === "balanced"
+                    ? "bg-emerald-100 text-emerald-800"
+                    : closingRecap.difference_status === "surplus"
+                      ? "bg-blue-100 text-blue-800"
+                      : "bg-rose-100 text-rose-800"
+                }`}
+              >
                 <span>Status Selisih Kas:</span>
                 <span>
-                  {closingRecap.difference_status === 'balanced' && 'SESUAI (Rp 0)'}
-                  {closingRecap.difference_status === 'surplus' && `LEBIH (+Rp ${Number(closingRecap.difference).toLocaleString('id-ID')})`}
-                  {closingRecap.difference_status === 'shortage' && `MINUS (Rp ${Number(closingRecap.difference).toLocaleString('id-ID')})`}
+                  {closingRecap.difference_status === "balanced" &&
+                    "SESUAI (Rp 0)"}
+                  {closingRecap.difference_status === "surplus" &&
+                    `LEBIH (+Rp ${Number(closingRecap.difference).toLocaleString("id-ID")})`}
+                  {closingRecap.difference_status === "shortage" &&
+                    `MINUS (Rp ${Number(closingRecap.difference).toLocaleString("id-ID")})`}
                 </span>
               </div>
             </div>
@@ -160,7 +210,8 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs flex items-start gap-2">
               <Clock className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                Sebelum memulai pesanan, masukkan nominal uang tunai modal kembalian awal yang ada di laci kasir.
+                Sebelum memulai pesanan, masukkan nominal uang tunai modal
+                kembalian awal yang ada di laci kasir.
               </span>
             </div>
 
@@ -206,7 +257,7 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
                 disabled={loading}
                 className="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-50"
               >
-                {loading ? 'Membuka...' : 'Buka Shift Sekarang'}
+                {loading ? "Membuka..." : "Buka Shift Sekarang"}
               </button>
             </div>
           </form>
@@ -218,41 +269,77 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
               <div className="flex justify-between text-slate-500">
                 <span>Dibuka Sejak:</span>
                 <span className="font-medium text-slate-700">
-                  {new Date(activeShift.started_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                  {new Date(activeShift.started_at).toLocaleTimeString(
+                    "id-ID",
+                    { hour: "2-digit", minute: "2-digit" },
+                  )}
                 </span>
               </div>
               <div className="flex justify-between text-slate-500">
                 <span>Modal Awal Laci:</span>
                 <span className="font-semibold text-slate-800">
-                  Rp {Number(activeShift.starting_cash).toLocaleString('id-ID')}
+                  Rp {Number(activeShift.starting_cash).toLocaleString("id-ID")}
                 </span>
               </div>
               <div className="flex justify-between text-emerald-700">
                 <span>+ Penjualan Tunai (Cash):</span>
                 <span className="font-semibold">
-                  +Rp {Number(activeShift.current_cash_sales || 0).toLocaleString('id-ID')}
+                  +Rp{" "}
+                  {Number(activeShift.current_cash_sales || 0).toLocaleString(
+                    "id-ID",
+                  )}
                 </span>
               </div>
+              {/* TAMBAHKAN BARIS INI: Pengeluaran selama shift */}
+              {Number(activeShift.current_shift_expenses || 0) > 0 && (
+                <div className="flex justify-between text-rose-600">
+                  <span>- Pengeluaran Kas (Beli Gas/Bahan):</span>
+                  <span className="font-semibold">
+                    -Rp{" "}
+                    {Number(
+                      activeShift.current_shift_expenses || 0,
+                    ).toLocaleString("id-ID")}
+                  </span>
+                </div>
+              )}
               {Number(activeShift.current_qris_sales || 0) > 0 && (
                 <div className="flex justify-between text-blue-600">
                   <span>Penjualan QRIS (Non-Tunai):</span>
                   <span className="font-semibold">
-                    Rp {Number(activeShift.current_qris_sales || 0).toLocaleString('id-ID')}
+                    Rp{" "}
+                    {Number(activeShift.current_qris_sales || 0).toLocaleString(
+                      "id-ID",
+                    )}
                   </span>
                 </div>
               )}
               <div className="flex justify-between text-slate-500 text-[10px] italic">
-                <span>Total Transaksi ({activeShift.current_orders_count || 0} nota):</span>
-                <span>Rp {Number(activeShift.current_total_sales || 0).toLocaleString('id-ID')}</span>
+                <span>
+                  Total Transaksi ({activeShift.current_orders_count || 0}{" "}
+                  nota):
+                </span>
+                <span>
+                  Rp{" "}
+                  {Number(activeShift.current_total_sales || 0).toLocaleString(
+                    "id-ID",
+                  )}
+                </span>
               </div>
               <div className="flex justify-between text-amber-900 font-bold pt-1.5 border-t border-slate-200">
                 <span>▶ Ekspektasi Fisik di Laci:</span>
                 <span>
-                  Rp {(Number(activeShift.starting_cash) + Number(activeShift.current_cash_sales || 0)).toLocaleString('id-ID')}
+                  Rp{" "}
+                  {Number(
+                    activeShift.expected_cash_in_drawer ??
+                      Number(activeShift.starting_cash) +
+                        Number(activeShift.current_cash_sales || 0) -
+                        Number(activeShift.current_shift_expenses || 0),
+                  ).toLocaleString("id-ID")}
                 </span>
               </div>
               <p className="text-[10px] text-slate-400 italic">
-                * Ekspektasi = Modal Awal + Penjualan Tunai saja (QRIS tidak masuk laci fisik)
+                * Ekspektasi = Modal Awal + Penjualan Tunai - Pengeluaran Kas
+                (QRIS tidak masuk laci fisik)
               </p>
             </div>
 
@@ -272,30 +359,44 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
             </div>
 
             {/* Live Difference preview */}
-            {actualEndingCash !== '' && !isNaN(Number(actualEndingCash)) && (
+            {/* Live Difference preview */}
+            {actualEndingCash !== "" &&
+              !isNaN(Number(actualEndingCash)) &&
               (() => {
-                const exp = Number(activeShift.starting_cash) + Number(activeShift.current_cash_sales || 0);
+                const exp = Number(
+                  activeShift.expected_cash_in_drawer ??
+                    Number(activeShift.starting_cash) +
+                      Number(activeShift.current_cash_sales || 0) -
+                      Number(activeShift.current_shift_expenses || 0),
+                );
                 const act = Number(actualEndingCash);
                 const diff = act - exp;
                 return (
-                  <div className={`p-2.5 rounded-xl text-xs font-bold flex justify-between ${
-                    diff === 0 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' :
-                    diff > 0 ? 'bg-blue-50 text-blue-800 border border-blue-200' :
-                    'bg-rose-50 text-rose-800 border border-rose-200'
-                  }`}>
+                  <div
+                    className={`p-2.5 rounded-xl text-xs font-bold flex justify-between ${
+                      diff === 0
+                        ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                        : diff > 0
+                          ? "bg-blue-50 text-blue-800 border border-blue-200"
+                          : "bg-rose-50 text-rose-800 border border-rose-200"
+                    }`}
+                  >
                     <span>Kalkulasi Selisih Kas:</span>
                     <span>
-                      {diff === 0 && 'Sesuai (Seimbang)'}
-                      {diff > 0 && `Lebih (+Rp ${diff.toLocaleString('id-ID')})`}
-                      {diff < 0 && `Minus (Rp ${diff.toLocaleString('id-ID')})`}
+                      {diff === 0 && "Sesuai (Seimbang)"}
+                      {diff > 0 &&
+                        `Lebih (+Rp ${diff.toLocaleString("id-ID")})`}
+                      {diff < 0 &&
+                        `Minus (-Rp ${Math.abs(diff).toLocaleString("id-ID")})`}
                     </span>
                   </div>
                 );
-              })()
-            )}
+              })()}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Catatan Shift (Opsional)</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Catatan Shift (Opsional)
+              </label>
               <textarea
                 rows={2}
                 placeholder="Keterangan jika terdapat selisih kas atau titipan operasional..."
@@ -318,7 +419,7 @@ export default function ShiftModal({ isOpen, onClose, onShiftUpdated }) {
                 disabled={loading}
                 className="px-5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
               >
-                {loading ? 'Memproses Closing...' : 'Tutup Shift Kasir'}
+                {loading ? "Memproses Closing..." : "Tutup Shift Kasir"}
               </button>
             </div>
           </form>

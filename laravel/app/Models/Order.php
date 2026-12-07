@@ -33,17 +33,19 @@ class Order extends Model
         'cash_amount',
         'change_amount',
         'notes',
+        'ofd_gross_amount',
     ];
 
     protected $casts = [
-        'subtotal' => 'decimal:2',
+        'subtotal'         => 'decimal:2',
         'total_cost_price' => 'decimal:2',
-        'service_fee' => 'decimal:2',
-        'packaging_fee' => 'decimal:2',
-        'total_amount' => 'decimal:2',
-        'gross_profit' => 'decimal:2',
-        'cash_amount' => 'decimal:2',
-        'change_amount' => 'decimal:2',
+        'service_fee'      => 'decimal:2',
+        'packaging_fee'    => 'decimal:2',
+        'total_amount'     => 'decimal:2',
+        'ofd_gross_amount' => 'decimal:2',
+        'gross_profit'     => 'decimal:2',
+        'cash_amount'      => 'decimal:2',
+        'change_amount'    => 'decimal:2',
     ];
 
     public function shift(): BelongsTo

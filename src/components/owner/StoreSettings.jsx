@@ -5,13 +5,13 @@ import {
   Store,
   Settings,
   Save,
-  RotateCcw,
   Utensils,
   Package,
   Receipt,
   Globe,
   Plus,
   Trash2,
+  Tag,
 } from "lucide-react";
 
 export default function StoreSettings() {
@@ -38,8 +38,9 @@ export default function StoreSettings() {
     is_takeaway_enabled: true,
     takeaway_fee_type: "flat",
     takeaway_fee_value: 2000,
-    is_online_integration_enabled: false, // Default awal set OFF
+    is_online_integration_enabled: false,
     online_channels: defaultChannels,
+    is_custom_price_enabled: false,
   });
 
   const [customChannelName, setCustomChannelName] = useState("");
@@ -58,7 +59,6 @@ export default function StoreSettings() {
         is_takeaway_enabled: settings.is_takeaway_enabled ?? true,
         takeaway_fee_type: settings.takeaway_fee_type || "flat",
         takeaway_fee_value: settings.takeaway_fee_value ?? 2000,
-        // Pastikan membaca boolean asli dari DB, jika null baru fallback ke false
         is_online_integration_enabled:
           settings.is_online_integration_enabled !== undefined &&
           settings.is_online_integration_enabled !== null
@@ -68,6 +68,11 @@ export default function StoreSettings() {
           settings.online_channels && settings.online_channels.length > 0
             ? settings.online_channels
             : defaultChannels,
+        is_custom_price_enabled:
+          settings.is_custom_price_enabled !== undefined &&
+          settings.is_custom_price_enabled !== null
+            ? Boolean(settings.is_custom_price_enabled)
+            : false,
       });
     }
   }, [tenant, settings]);
@@ -84,19 +89,16 @@ export default function StoreSettings() {
   const handleAddCustomChannel = (e) => {
     e.preventDefault();
     if (!customChannelName.trim()) return;
-
     const newKey = `custom_${Date.now()}`;
     const newChannel = {
       key: newKey,
       label: customChannelName.trim(),
       is_active: true,
     };
-
     setForm((prev) => ({
       ...prev,
       online_channels: [...prev.online_channels, newChannel],
     }));
-
     setCustomChannelName("");
   };
 
@@ -128,32 +130,15 @@ export default function StoreSettings() {
     }
   };
 
-  const handleResetToSeeder = async () => {
-    if (
-      !window.confirm(
-        "PERINGATAN: Aksi ini akan me-reset database ke kondisi Seeder Minimalis. Lanjutkan?",
-      )
-    ) {
-      return;
-    }
-    try {
-      setLoading(true);
-      const res = await api.post("/system/reset-seeder");
-      await refreshContext();
-      setMessage({ type: "success", text: res.data.message });
-      window.location.reload();
-    } catch (err) {
-      setMessage({ type: "error", text: "Gagal me-reset seeder database." });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {message && (
         <div
-          className={`p-4 rounded-xl flex items-center justify-between text-sm ${message.type === "success" ? "bg-emerald-50 border border-emerald-200 text-emerald-800" : "bg-rose-50 border border-rose-200 text-rose-800"}`}
+          className={`p-4 rounded-xl flex items-center justify-between text-sm ${
+            message.type === "success"
+              ? "bg-emerald-50 border border-emerald-200 text-emerald-800"
+              : "bg-rose-50 border border-rose-200 text-rose-800"
+          }`}
         >
           <span>{message.text}</span>
           <button
@@ -176,7 +161,6 @@ export default function StoreSettings() {
               <h3 className="text-sm font-bold text-slate-900">
                 Kelola Profil Restoran & Struk
               </h3>
-  
             </div>
           </div>
 
@@ -260,7 +244,6 @@ export default function StoreSettings() {
               <h3 className="text-sm font-bold text-slate-900">
                 Pengaturan Operasional Layanan POS
               </h3>
-    
             </div>
           </div>
 
@@ -304,9 +287,7 @@ export default function StoreSettings() {
                     }
                     className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-amber-500"
                   >
-                    <option value="percent">
-                      Persentase (%) dari Subtotal
-                    </option>
+                    <option value="percent">Persentase (%) dari Subtotal</option>
                     <option value="fixed">Nominal Tetap (Rp per Nota)</option>
                   </select>
                 </div>
@@ -483,6 +464,38 @@ export default function StoreSettings() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* 4. Diskon / Custom Harga Item (Harga Miring) Settings */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Tag className="w-4 h-4 text-emerald-600 shrink-0" />
+                <div>
+                  <span className="text-xs font-bold text-slate-900">
+                    Diskon & Harga Khusus per Item (Harga Miring)
+                  </span>
+                  <p className="text-[11px] text-slate-500">
+                    Izinkan kasir menyesuaikan harga satuan item (contoh: harga
+                    teman / pelanggan khusus)
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={form.is_custom_price_enabled}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      is_custom_price_enabled: e.target.checked,
+                    })
+                  }
+                  className="sr-only peer"
+                />
+                <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+              </label>
+            </div>
           </div>
         </div>
 

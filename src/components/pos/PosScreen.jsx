@@ -86,6 +86,7 @@ export default function PosScreen() {
   const [customPortion, setCustomPortion] = useState("Standard");
   const [customNotes, setCustomNotes] = useState("");
 
+  const [customPrice, setCustomPrice] = useState("");
   const fetchMenu = async () => {
     try {
       setLoadingMenu(true);
@@ -140,7 +141,8 @@ export default function PosScreen() {
         (item) =>
           item.product_id === product.id &&
           item.portion === "Standard" &&
-          !item.notes,
+          !item.notes &&
+          Number(item.price) === Number(product.price),
       );
       if (existingIdx !== -1) {
         const next = [...prev];
@@ -153,6 +155,7 @@ export default function PosScreen() {
           product_id: product.id,
           name: product.name,
           price: product.price,
+          original_price: product.price,
           quantity: 1,
           portion: "Standard",
           notes: "",
@@ -160,21 +163,41 @@ export default function PosScreen() {
       ];
     });
   };
+  // suara cring
 
+  const playCashRegisterSound = () => {
+    try {
+      const audio = new Audio("/sounds/notif.mp3");
+      audio.volume = 1.0; // Volume maksimal (0.0 sampai 1.0)
+      audio.play().catch((err) => {
+        console.warn("Gagal memutar audio:", err);
+      });
+    } catch (e) {
+      console.warn("Audio tidak didukung:", e);
+    }
+  };
   const openCustomizeModal = (product) => {
     setCustomizingItem(product);
     setCustomPortion("Standard");
     setCustomNotes("");
+    setCustomPrice(String(Number(product.price) || ""));
   };
 
   const saveCustomizedItem = () => {
     if (!customizingItem) return;
+    const isCustomPriceOn = Boolean(settings?.is_custom_price_enabled);
+    const finalPrice =
+      isCustomPriceOn && customPrice !== ""
+        ? Math.max(0, Number(customPrice))
+        : Number(customizingItem.price);
+
     setCart((prev) => [
       ...prev,
       {
         product_id: customizingItem.id,
         name: customizingItem.name,
-        price: customizingItem.price,
+        price: finalPrice,
+        original_price: customizingItem.price,
         quantity: 1,
         portion: customPortion,
         notes: customNotes.trim(),
@@ -194,6 +217,23 @@ export default function PosScreen() {
       }
       return next;
     });
+  };
+
+  const setDirectQuantity = (idx, rawValue) => {
+    // Izinkan input kosong sementara saat kasir menghapus angka lama sebelum mengetik angka baru
+    if (rawValue === "") {
+      setCart((prev) =>
+        prev.map((item, i) => (i === idx ? { ...item, quantity: "" } : item)),
+      );
+      return;
+    }
+
+    const parsed = parseInt(rawValue, 10);
+    if (isNaN(parsed) || parsed < 1) return;
+
+    setCart((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, quantity: parsed } : item)),
+    );
   };
 
   const removeFromCart = (index) => {
@@ -227,7 +267,7 @@ export default function PosScreen() {
 
   let packagingFee = 0;
   if (orderType === "takeaway" && (settings?.is_takeaway_enabled ?? true)) {
-    const feeVal = Number(settings?.takeaway_fee_value) || 2000;
+    const feeVal = Number(settings?.takeaway_fee_value) || 0;
     if (settings?.takeaway_fee_type === "per_item") {
       packagingFee = feeVal * totalItemsCount;
     } else {
@@ -309,10 +349,12 @@ export default function PosScreen() {
 
       const res = await api.post("/orders", payload);
       const newOrder = res.data.order;
+
       setCompletedOrder(newOrder);
       setShowPaymentModal(false);
       clearCart();
       setShowSuccessModal(true);
+      playCashRegisterSound();
 
       setTimeout(() => {
         const receiptEl = document.getElementById("dual-receipt-print-wrapper");
@@ -377,7 +419,7 @@ export default function PosScreen() {
   });
 
   // Komponen Reusable untuk Sidebar Keranjang
-  const CartSidebarContent = () => (
+  const renderCartSidebar = () => (
     <div className="flex flex-col h-full">
       {/* Order Type Toggle */}
       <div className="mb-4 space-y-2">
@@ -439,12 +481,15 @@ export default function PosScreen() {
           <input
             type="text"
             placeholder={
-              orderType === "online" ? "Nama Driver (opsional)" : "Nama Pelanggan"
+              orderType === "online"
+                ? "Nama Driver (opsional)"
+                : "Nama Pelanggan"
             }
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
             className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500"
           />
+
           {orderType === "dine_in" && (
             <input
               type="text"
@@ -477,37 +522,64 @@ export default function PosScreen() {
           </div>
         ) : (
           cart.map((item, idx) => (
-            <div key={idx} className="py-2.5 flex items-start justify-between gap-2">
+            <div
+              key={idx}
+              className="py-2.5 flex items-start justify-between gap-2"
+            >
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-xs text-slate-900 truncate">
                   {item.name}
                 </div>
                 <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
                   <span>Rp {Number(item.price).toLocaleString("id-ID")}</span>
-                  {item.portion !== "Standard" && (
-                    <span className="text-amber-700 bg-amber-50 px-1 rounded">
-                      [{item.portion}]
-                    </span>
+                  {item.original_price &&
+                    Number(item.price) !== Number(item.original_price) && (
+                      <span className="line-through text-slate-400 text-[10px]">
+                        Rp {Number(item.original_price).toLocaleString("id-ID")}
+                      </span>
+                    )}
+                  {item.notes && (
+                    <div className="text-[10px] text-slate-500 italic mt-0.5 truncate">
+                      Catatan: {item.notes}
+                    </div>
                   )}
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
+                  type="button"
                   onClick={() => updateQuantity(idx, -1)}
                   className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
-                <span className="w-5 text-center text-xs font-bold text-slate-900">
-                  {item.quantity}
-                </span>
+
+                <input
+                  type="number"
+                  min="1"
+                  inputMode="numeric"
+                  value={item.quantity}
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => setDirectQuantity(idx, e.target.value)}
+                  onBlur={() => {
+                    // Jika ditinggal dalam keadaan kosong/0, otomatis kembalikan ke 1
+                    if (!item.quantity || Number(item.quantity) < 1) {
+                      setDirectQuantity(idx, 1);
+                    }
+                  }}
+                  className="w-10 h-6 text-center text-xs font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-md focus:bg-white focus:outline-none focus:border-amber-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+
                 <button
+                  type="button"
                   onClick={() => updateQuantity(idx, 1)}
                   className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
+
                 <button
+                  type="button"
                   onClick={() => removeFromCart(idx)}
                   className="w-6 h-6 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center ml-1 cursor-pointer"
                 >
@@ -548,7 +620,11 @@ export default function PosScreen() {
 
         <div className="flex justify-between text-base font-extrabold text-slate-900 pt-2 border-t border-dashed border-slate-200">
           <span>TOTAL TAGIHAN:</span>
-          <span className={orderType === "online" ? "text-blue-600" : "text-amber-600"}>
+          <span
+            className={
+              orderType === "online" ? "text-blue-600" : "text-amber-600"
+            }
+          >
             Rp {Number(grandTotal).toLocaleString("id-ID")}
           </span>
         </div>
@@ -595,8 +671,8 @@ export default function PosScreen() {
             <div>
               <p className="font-bold text-sm">Shift Laci Kasir Belum Dibuka</p>
               <p className="text-xs text-amber-100">
-                Wajib menginput modal awal kasir sebelum transaksi penjualan dapat
-                diproses.
+                Wajib menginput modal awal kasir sebelum transaksi penjualan
+                dapat diproses.
               </p>
             </div>
           </div>
@@ -643,7 +719,10 @@ export default function PosScreen() {
               </button>
               <button
                 type="button"
-                onClick={() => setShowShiftModal(true)}
+                onClick={() => {
+                  refreshContext();
+                  setShowShiftModal(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Coins className="w-3.5 h-3.5 text-amber-600" />
@@ -678,7 +757,9 @@ export default function PosScreen() {
           ) : filteredProducts.length === 0 ? (
             <div className="bg-white p-12 rounded-2xl border border-dashed border-slate-300 text-center">
               <Utensils className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <h4 className="font-bold text-slate-800 text-sm">Tidak Ada Menu</h4>
+              <h4 className="font-bold text-slate-800 text-sm">
+                Tidak Ada Menu
+              </h4>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
@@ -729,44 +810,59 @@ export default function PosScreen() {
 
         {/* RIGHT: Order Cart Sidebar (Dekstop / Tablet) */}
         <div className="hidden lg:block lg:col-span-5 xl:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-md p-4 sm:p-5 min-h-[580px] lg:sticky lg:top-20">
-          <CartSidebarContent />
+          {renderCartSidebar()}
         </div>
       </div>
 
       {/* FLOATING CART BAR (Khusus Layar Mobile HP) */}
+      {/* FLOATING CART BAR (Khusus Layar Mobile HP) */}
       {cart.length > 0 && (
         <div className="fixed bottom-20 left-3 right-3 z-40 lg:hidden">
-          <div className="bg-slate-900 text-white p-3 rounded-2xl shadow-2xl flex items-center justify-between border border-slate-800">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold text-sm shadow-md">
+          <div className="bg-white text-slate-900 p-3 rounded-2xl shadow-xl shadow-slate-900/10 flex items-center justify-between border border-slate-200">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
                 {totalItemsCount}
               </div>
-              <div>
-                <p className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">
+              <div className="truncate">
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">
                   Total Keranjang
                 </p>
-                <p className="text-sm font-bold font-sans text-amber-400">
+                <p className="text-sm font-extrabold font-sans text-amber-600 truncate">
                   Rp {grandTotal.toLocaleString("id-ID")}
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowMobileCartModal(true)}
-              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-md flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>Keranjang</span>
-              <ChevronUp className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowMobileCartModal(true)}
+                className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Keranjang</span>
+                <ChevronUp className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                title="Batalkan Pesanan"
+                onClick={() => {
+                  clearCart();
+                  setShowMobileCartModal(false);
+                }}
+                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 hover:border-rose-200 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}
-
+      {/* MOBILE CART BOTTOM SHEET MODAL */}
       {/* MOBILE CART BOTTOM SHEET MODAL */}
       {showMobileCartModal && (
-        <div className="fixed bottom-20 inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end lg:hidden">
-          <div className="bg-white rounded-t-3xl border-t border-slate-200 w-full max-h-[85vh] p-5 flex flex-col shadow-2xl space-y-3">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end lg:hidden">
+          <div className="bg-white rounded-t-3xl border-t border-slate-200 w-full max-h-[90dvh] p-5 pb-24 flex flex-col shadow-2xl space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <ShoppingCart className="w-4 h-4 text-amber-500" />
@@ -780,10 +876,7 @@ export default function PosScreen() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            <div className="overflow-y-auto flex-1">
-              <CartSidebarContent />
-            </div>
+            <div className="overflow-y-auto flex-1">{renderCartSidebar()}</div>
           </div>
         </div>
       )}
@@ -815,8 +908,8 @@ export default function PosScreen() {
                   {orderType === "online"
                     ? `Platform Online (${selectedChannel?.label})`
                     : orderType === "dine_in"
-                    ? `Dine-In ${tableNumber ? `(Meja ${tableNumber})` : ""}`
-                    : "Takeaway"}
+                      ? `Dine-In ${tableNumber ? `(Meja ${tableNumber})` : ""}`
+                      : "Takeaway"}
                 </div>
               </div>
 
@@ -826,8 +919,8 @@ export default function PosScreen() {
                     Metode Pembayaran: Non-Tunai Platform
                   </span>
                   <p>
-                    Pesanan akan dicatat sebagai omzet online. Uang tunai laci kasir
-                    tidak akan bertambah/selisih saat closing shift.
+                    Pesanan akan dicatat sebagai omzet online. Uang tunai laci
+                    kasir tidak akan bertambah/selisih saat closing shift.
                   </p>
                 </div>
               ) : (
@@ -1041,6 +1134,119 @@ export default function PosScreen() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CATATAN & PORSI ITEM */}
+      {customizingItem && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Catatan Pesanan
+                </h3>
+                <p className="text-[11px] text-slate-500 truncate max-w-[230px]">
+                  {customizingItem.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCustomizingItem(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4">
+              {/* Pilihan Porsi / Level (Opsional) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Pilihan Porsi / Varian
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {["Standard", "Jumbo", "Pisah Sambal"].map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setCustomPortion(opt)}
+                      className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                        customPortion === opt
+                          ? "bg-amber-500 text-white border-amber-500 shadow-xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {Boolean(settings?.is_custom_price_enabled) && (
+                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-emerald-900">
+                      Harga Khusus / Harga Miring (Rp)
+                    </label>
+                    <span className="text-[10px] text-emerald-700">
+                      Normal: Rp{" "}
+                      {Number(customizingItem.price).toLocaleString("id-ID")}
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    min="0"
+                    value={customPrice}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setCustomPrice(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-bold text-emerald-900 focus:outline-none focus:border-emerald-500"
+                  />
+                  {customPrice !== "" &&
+                    Number(customPrice) < Number(customizingItem.price) && (
+                      <p className="text-[10px] font-semibold text-emerald-700">
+                        Diskon Rp{" "}
+                        {(
+                          Number(customizingItem.price) - Number(customPrice)
+                        ).toLocaleString("id-ID")}{" "}
+                        / porsi
+                      </p>
+                    )}
+                </div>
+              )}
+
+              {/* Input Catatan Khusus (Level Pedas, Bagian Ayam, dll) */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Catatan untuk Dapur
+                </label>
+                <textarea
+                  rows="2"
+                  value={customNotes}
+                  onChange={(e) => setCustomNotes(e.target.value)}
+                  placeholder="Contoh: Cabe 5, dada, tanpa timun..."
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCustomizingItem(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={saveCustomizedItem}
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-md cursor-pointer"
+                >
+                  Tambah ke Keranjang
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

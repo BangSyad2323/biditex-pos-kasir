@@ -19,7 +19,8 @@ class StoreSetting extends Model
         'takeaway_fee_type',
         'takeaway_fee_value',
         'is_online_integration_enabled', // Added
-        'online_channels',               // Added
+        'online_channels',
+        'is_custom_price_enabled' => 'boolean'               // Added
     ];
 
     protected $casts = [

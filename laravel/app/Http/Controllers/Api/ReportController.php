@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Expense;
@@ -12,18 +13,20 @@ use App\Models\Expense;
 class ReportController extends Controller
 {
     /**
-     * Dashboard financial analytics & net profit report (Owner only)
+     * Dashboard financial analytics & real cash balance report (Owner only)
      */
     public function dashboard(Request $request)
     {
-        $tenantId = $request->user()->tenant_id;
+        $user      = $request->user();
+        $tenantId  = $user->tenant_id;
+        $settings  = $user->tenant?->setting;
         $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date');
+        $endDate   = $request->input('end_date');
 
         // Query Base Order
         $baseQuery = Order::where('tenant_id', $tenantId);
 
-        // Query Base Expense (Pengeluaran)
+        // Query Base Expense (Mutasi Kas: Pengeluaran & Suntik Modal)
         $expenseQuery = Expense::where('tenant_id', $tenantId);
 
         // Apply date filtering
@@ -38,21 +41,34 @@ class ReportController extends Controller
 
         $orders = (clone $baseQuery)->get();
 
-        // 1. Omzet Penjualan Riil (Memperhitungkan Override Total Tagihan Online)
-        $salesRevenue = (float) $orders->sum('subtotal');
-        $serviceCharges = (float) $orders->sum('service_fee') + (float) $orders->sum('packaging_fee');
-        
-        // Total Gross Income riil dari seluruh tagihan (termasuk penyesuaian harga online)
+        // 1. Omzet Penjualan Murni (Hanya yang bernilai uang masuk: total_amount > 0)
+        $payingOrders     = $orders->where('total_amount', '>', 0);
+        $salesRevenue     = (float) $payingOrders->sum('subtotal');
+        $serviceCharges   = (float) $payingOrders->sum('service_fee') + (float) $payingOrders->sum('packaging_fee');
         $totalGrossIncome = (float) $orders->sum('total_amount');
 
-        // Total Pengeluaran (Kas Keluar + Komisi Platform yang diinput manual)
-        $totalExpenses = (float) (clone $expenseQuery)->sum('amount');
+        // Total estimasi kotor OFD dari input kasir pada periode terpilih (untuk audit)
+        $ofdGrossTotal    = (float) $orders->sum('ofd_gross_amount');
 
-        // Laba Bersih = Total Pemasukan Riil - Total Pengeluaran
-        $netProfit = $totalGrossIncome - $totalExpenses;
-        $totalOrders = $orders->count();
+        // 2. Suntik Modal / Tambah Dana (type = 'in')
+        $totalCapitalInjection = (float) (clone $expenseQuery)->where('type', 'in')->sum('amount');
 
-        // Top Selling Products
+        // 3. Total Pengeluaran / Kas Keluar (type = 'out')
+        $totalExpenses = (float) (clone $expenseQuery)->where('type', 'out')->sum('amount');
+
+        $periodNetCash = ($totalGrossIncome + $totalCapitalInjection) - $totalExpenses;
+
+        // 4B. Saldo Kas Riil Keseluruhan (TIDAK terpengaruh filter tanggal)
+        $allTimeGrossIncome      = (float) Order::where('tenant_id', $tenantId)->sum('total_amount');
+        $allTimeCapitalInjection = (float) Expense::where('tenant_id', $tenantId)->where('type', 'in')->sum('amount');
+        $allTimeExpenses         = (float) Expense::where('tenant_id', $tenantId)->where('type', 'out')->sum('amount');
+
+        $realCashBalance = ($allTimeGrossIncome + $allTimeCapitalInjection) - $allTimeExpenses;
+
+        $totalOrders       = $orders->count();
+        $payingOrdersCount = $payingOrders->count();
+
+        // Top Selling Products (Semua order tetap dihitung porsinya, termasuk OFD)
         $topProductsQuery = OrderItem::whereHas('order', function ($q) use ($tenantId, $startDate, $endDate) {
             $q->where('tenant_id', $tenantId);
             if ($startDate && $startDate !== 'all') {
@@ -63,68 +79,160 @@ class ReportController extends Controller
             }
         });
 
-        $topProducts = $topProductsQuery->select('name', DB::raw('SUM(quantity) as quantity'), DB::raw('SUM(subtotal) as revenue'))
+        $topProducts = $topProductsQuery->select(
+                'name',
+                DB::raw('SUM(quantity) as quantity'),
+                DB::raw('SUM(subtotal) as revenue')
+            )
             ->groupBy('name')
             ->orderByDesc('quantity')
             ->limit(5)
             ->get();
 
-        // 2. Breakdown Metode Pembayaran (Cash, QRIS, & Online Platform)
-        $cashTotal = (float) (clone $baseQuery)->where('payment_method', 'cash')->sum('total_amount');
-        $qrisTotal = (float) (clone $baseQuery)->where('payment_method', 'qris')->sum('total_amount');
-        $onlineTotal = (float) (clone $baseQuery)->whereIn('payment_method', ['online_platform'])->orWhere('order_type', 'online')->sum('total_amount');
+        // 5. Breakdown Metode Pembayaran (Cash, QRIS, & Online Platform bersih)
+        $cashTotal   = (float) (clone $baseQuery)->where('payment_method', 'cash')->sum('total_amount');
+        $qrisTotal   = (float) (clone $baseQuery)->where('payment_method', 'qris')->sum('total_amount');
+        $onlineTotal = (float) (clone $baseQuery)->where(function ($q) {
+            $q->where('payment_method', 'online_platform')
+              ->orWhere('order_type', 'online');
+        })->sum('total_amount');
 
-        // 3. Breakdown Distribusi Pesanan (Dine-In, Takeaway, Online)
-        $dineInCount = (clone $baseQuery)->where('order_type', 'dine_in')->count();
+        // 6. Breakdown Distribusi Pesanan (Dine-In, Takeaway, Online kasir)
+        $dineInCount   = (clone $baseQuery)->where('order_type', 'dine_in')->count();
         $takeawayCount = (clone $baseQuery)->where('order_type', 'takeaway')->count();
-        $onlineCount = (clone $baseQuery)->where('order_type', 'online')->count();
+        // Hitung order online dari kasir (yang punya ofd_gross_amount > 0)
+        $onlineCount   = (clone $baseQuery)->where('order_type', 'online')->where('ofd_gross_amount', '>', 0)->count();
+
+        // 7. Pengecekan Peringatan OFD HARI INI (Apakah ada order online kasir yang belum diinput pendapatan bersihnya?)
+        $today = Carbon::today();
+        $todayPosOnlineQuery = Order::where('tenant_id', $tenantId)
+            ->whereDate('created_at', $today)
+            ->where('order_type', 'online')
+            ->where('ofd_gross_amount', '>', 0);
+
+        $todayPosOnlineCount = (clone $todayPosOnlineQuery)->count();
+        $todayPosOnlineGross = (float) (clone $todayPosOnlineQuery)->sum('ofd_gross_amount');
+
+        $todayOwnerOfdNet = (float) Order::where('tenant_id', $tenantId)
+            ->whereDate('created_at', $today)
+            ->where('order_type', 'online')
+            ->where('total_amount', '>', 0)
+            ->sum('total_amount');
+
+        $isOfdEnabled        = (bool) ($settings?->is_online_integration_enabled ?? false);
+        $hasUnreconciledOfd  = $isOfdEnabled && $todayPosOnlineCount > 0 && $todayOwnerOfdNet <= 0;
 
         // Paginated orders list
-        $perPage = (int) $request->input('per_page', 10);
+        $perPage         = (int) $request->input('per_page', 10);
         $paginatedOrders = (clone $baseQuery)->with('items')->orderBy('created_at', 'desc')->paginate($perPage);
 
         return response()->json([
             'summary' => [
-                'sales_revenue' => $salesRevenue,
-                'service_charges' => $serviceCharges,
-                'total_gross_income' => $totalGrossIncome,
-                'total_expenses' => $totalExpenses,
-                'net_profit' => $netProfit,
-                'profit_margin' => $totalGrossIncome > 0 ? round(($netProfit / $totalGrossIncome) * 100) : 0,
-                'total_orders' => $totalOrders,
-                'average_order_value' => $totalOrders > 0 ? round($totalGrossIncome / $totalOrders) : 0,
-                'start_date' => $startDate,
-                'end_date' => $endDate,
+                'sales_revenue'           => $salesRevenue,
+                'service_charges'         => $serviceCharges,
+                'total_gross_income'      => $totalGrossIncome,
+                'ofd_gross_total'         => $ofdGrossTotal,
+                'total_capital_injection' => $totalCapitalInjection,
+                'total_expenses'          => $totalExpenses,
+                'period_net_cash'         => $periodNetCash,
+                'real_cash_balance'       => $realCashBalance,
+                'net_profit'              => $realCashBalance,
+                'profit_margin'           => $totalGrossIncome > 0 ? round(($realCashBalance / $totalGrossIncome) * 100) : 0,
+                'total_orders'            => $totalOrders,
+                'average_order_value'     => $payingOrdersCount > 0 ? round($totalGrossIncome / $payingOrdersCount) : 0,
+                'start_date'              => $startDate,
+                'end_date'                => $endDate,
+            ],
+            'ofd_reconciliation' => [
+                'is_ofd_enabled'       => $isOfdEnabled,
+                'has_unreconciled_ofd' => $hasUnreconciledOfd,
+                'today_pos_count'      => $todayPosOnlineCount,
+                'today_pos_gross'      => $todayPosOnlineGross,
+                'today_owner_net'      => $todayOwnerOfdNet,
             ],
             'top_products' => $topProducts,
             'payment_breakdown' => [
-                'cash' => $cashTotal,
-                'qris' => $qrisTotal,
+                'cash'   => $cashTotal,
+                'qris'   => $qrisTotal,
                 'online' => $onlineTotal,
             ],
             'order_type_breakdown' => [
-                'dine_in' => $dineInCount,
+                'dine_in'  => $dineInCount,
                 'takeaway' => $takeawayCount,
-                'online' => $onlineCount,
+                'online'   => $onlineCount,
             ],
             'recent_orders' => $paginatedOrders->items(),
             'pagination' => [
                 'current_page' => $paginatedOrders->currentPage(),
-                'last_page' => $paginatedOrders->lastPage(),
-                'per_page' => $paginatedOrders->perPage(),
-                'total' => $paginatedOrders->total(),
-                'from' => $paginatedOrders->firstItem(),
-                'to' => $paginatedOrders->lastItem(),
+                'last_page'    => $paginatedOrders->lastPage(),
+                'per_page'     => $paginatedOrders->perPage(),
+                'total'        => $paginatedOrders->total(),
+                'from'         => $paginatedOrders->firstItem(),
+                'to'           => $paginatedOrders->lastItem(),
             ],
         ]);
     }
 
+    /**
+     * Input manual pendapatan bersih OFD akhir hari oleh Owner
+     */
+    public function storeOfdIncome(Request $request)
+    {
+        $request->validate([
+            'online_channel' => 'required|string|max:50',
+            'amount'         => 'required|numeric|min:1',
+            'order_count'    => 'nullable|integer|min:1',
+            'notes'          => 'nullable|string|max:255',
+        ]);
+
+        $user = $request->user();
+
+        if ($user->role !== 'owner') {
+            return response()->json([
+                'message' => 'Hanya Owner yang dapat menginput rekap pendapatan OFD.',
+            ], 403);
+        }
+
+        $countNote = $request->order_count ? " ({$request->order_count} pesanan)" : "";
+        $extraNote = $request->notes ? " - {$request->notes}" : "";
+
+    
+
+        $order = Order::create([
+            'tenant_id'        => $user->tenant_id,
+            'user_id'          => $user->id,
+            'cashier_name'     => 'Owner (' . $user->name . ')',
+            'shift_id'         => null,
+            'invoice_number'   => 'OFD-' . now()->format('Ymd-His'),
+            'queue_number'     => 0,
+            'order_type'       => 'online',
+            'online_channel'   => $request->online_channel,
+            'customer_name'    => "Rekap Closing {$request->online_channel}{$countNote}",
+            'payment_method'   => 'online_platform',
+            'subtotal'         => $request->amount,
+            'total_cost_price' => 0,
+            'service_fee'      => 0,
+            'packaging_fee'    => 0,
+            'total_amount'     => $request->amount,
+            'ofd_gross_amount' => 0,
+            'gross_profit'     => $request->amount,
+            'cash_amount'      => $request->amount,
+            'change_amount'    => 0,
+            'notes'            => trim("Rekap closing harian {$request->online_channel}{$countNote}{$extraNote}"),
+        ]);
+
+        return response()->json([
+            'message' => 'Pendapatan bersih OFD berhasil dicatat.',
+            'order'   => $order,
+        ], 201);
+    }
+
     public function salesChart(Request $request)
     {
-        $tenantId = $request->user()->tenant_id;
-        $period = $request->input('period', 'daily');
+        $tenantId  = $request->user()->tenant_id;
+        $period    = $request->input('period', 'daily');
         $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date');
+        $endDate   = $request->input('end_date');
 
         $query = Order::where('tenant_id', $tenantId);
 
