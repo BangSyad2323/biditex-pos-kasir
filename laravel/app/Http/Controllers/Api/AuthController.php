@@ -63,7 +63,7 @@ class AuthController extends Controller
         }
 
         // Revoke older tokens for clean session (optional)
-        $user->tokens()->delete();
+        // $user->tokens()->delete();
 
         // Create Sanctum Token with role ability
         $token = $user->createToken('kasirku_token', [$user->role])->plainTextToken;
