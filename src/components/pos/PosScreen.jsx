@@ -86,6 +86,10 @@ export default function PosScreen() {
   const [customPortion, setCustomPortion] = useState("Standard");
   const [customNotes, setCustomNotes] = useState("");
 
+  const [pullDistance, setPullDistance] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const touchStartY = React.useRef(0);
+
   const showProductImages = settings?.show_product_images ?? true;
 
   const [customPrice, setCustomPrice] = useState("");
@@ -376,6 +380,39 @@ export default function PosScreen() {
     }
   };
 
+  // FUNGSI REFRESH
+  const handleTouchStart = (e) => {
+    if (window.scrollY === 0 && !showPaymentModal && !showMobileCartModal) {
+      touchStartY.current = e.touches[0].clientY;
+    } else {
+      touchStartY.current = 0;
+    }
+  };
+
+  const handleTouchMove = (e) => {
+    if (!touchStartY.current || isRefreshing) return;
+    const distance = e.touches[0].clientY - touchStartY.current;
+    if (distance > 0 && window.scrollY === 0) {
+      setPullDistance(Math.min(distance * 0.45, 80));
+    }
+  };
+
+  const handleTouchEnd = async () => {
+    if (pullDistance >= 60 && !isRefreshing) {
+      setIsRefreshing(true);
+      setPullDistance(50);
+      try {
+        await Promise.all([fetchMenu(), refreshContext()]);
+      } finally {
+        setIsRefreshing(false);
+        setPullDistance(0);
+      }
+    } else {
+      setPullDistance(0);
+    }
+    touchStartY.current = 0;
+  };
+
   const handleAddExpense = async (e) => {
     e.preventDefault();
     if (!activeShift) {
@@ -663,7 +700,25 @@ export default function PosScreen() {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-24 lg:pb-4">
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-24 lg:pb-4 relative"
+    >
+      {(pullDistance > 0 || isRefreshing) && (
+        <div
+          style={{ height: `${pullDistance}px` }}
+          className="flex items-center justify-center overflow-hidden transition-all duration-150 text-xs font-semibold text-amber-600"
+        >
+          <div className="w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mr-2" />
+          <span>
+            {isRefreshing
+              ? "Memperbarui menu & pengaturan..."
+              : "Lepas untuk muat ulang"}
+          </span>
+        </div>
+      )}
       {!activeShift && (
         <div className="mb-4 p-4 rounded-2xl bg-amber-500 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-lg shadow-amber-500/20">
           <div className="flex items-center gap-3">

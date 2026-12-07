@@ -65,7 +65,12 @@ class ReportController extends Controller
 
         $realCashBalance = ($allTimeGrossIncome + $allTimeCapitalInjection) - $allTimeExpenses;
 
-        $totalOrders       = $orders->count();
+        // Hitung hanya transaksi pesanan pelanggan asli (kecualikan baris jurnal rekap closing OFD-*)
+        $customerOrders = $orders->filter(function ($ord) {
+            return !str_starts_with((string) $ord->invoice_number, 'OFD-');
+        });
+
+        $totalOrders = $customerOrders->count();
         $payingOrdersCount = $payingOrders->count();
 
         // Top Selling Products (Semua order tetap dihitung porsinya, termasuk OFD)
@@ -258,19 +263,19 @@ class ReportController extends Controller
         }
 
         $data = $query->selectRaw("$groupExpr as label")
-            ->selectRaw('SUM(total_amount) as total')
-            ->selectRaw('COUNT(*) as count')
-            ->groupBy('label')
-            ->orderBy('label', 'ASC')
-            ->get()
-            ->map(function ($item) {
-                return [
-                    'label' => $item->label,
-                    'total' => (float) $item->total,
-                    'count' => (int) $item->count,
-                ];
-            })
-            ->toArray();
+              ->selectRaw('SUM(total_amount) as total')
+              ->selectRaw("SUM(CASE WHEN invoice_number NOT LIKE 'OFD-%' THEN 1 ELSE 0 END) as count")
+              ->groupBy('label')
+              ->orderBy('label', 'ASC')
+              ->get()
+              ->map(function ($item) {
+                  return [
+                      'label' => $item->label,
+                      'total' => (float) $item->total,
+                      'count' => (int) $item->count,
+                  ];
+              })
+              ->toArray();
 
         return response()->json(['data' => $data]);
     }

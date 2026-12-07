@@ -27,7 +27,7 @@ export default function Navbar({ currentView, setCurrentView }) {
           {/* Brand info */}
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-600 flex items-center justify-center text-white shadow-md shadow-amber-500/20">
-              <UtensilsCrossed className="w-5 h-5" />
+              <img src="/pwa-192x192.png" alt="" srcset="" className='rounded-xl' />
             </div>
             <div>
               <div className="flex items-center gap-2">
