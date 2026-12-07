@@ -18,6 +18,7 @@ class Tenant extends Model
         'address',
         'logo_url',
         'receipt_footer',
+        'qris_url',
     ];
 
     public function users(): HasMany

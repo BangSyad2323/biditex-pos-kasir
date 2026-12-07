@@ -1001,6 +1001,43 @@ export default function PosScreen() {
                 </div>
               )}
 
+              {paymentMethod === "qris" && orderType !== "online" && (
+                <div className="pt-2">
+                  {tenant?.qris_url ? (
+                    <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-col items-center text-center space-y-2.5">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-blue-800">
+                        Scan QRIS {tenant?.name || "Toko"}
+                      </span>
+                      <div className="w-56 h-56 sm:w-64 sm:h-64 bg-white p-2.5 rounded-xl border border-blue-200 shadow-xs flex items-center justify-center">
+                        <img
+                          src={getFullImageUrl(tenant.qris_url)}
+                          alt="QRIS Pembayaran Toko"
+                          className="w-full h-full object-contain rounded-lg"
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        Tunjukkan layar ini ke pelanggan untuk dipindai sebesar{" "}
+                        <span className="font-bold text-slate-900">
+                          Rp {Number(grandTotal).toLocaleString("id-ID")}
+                        </span>
+                        . Klik tombol di bawah jika dana sudah masuk.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-1">
+                      <span className="font-bold block">
+                        Gambar QRIS Belum Diatur
+                      </span>
+                      <p className="text-[11px] text-amber-700">
+                        Silakan unggah foto QRIS toko di menu{" "}
+                        <span className="font-semibold">Pengaturan Toko</span>{" "}
+                        agar kode QR otomatis muncul di sini saat transaksi.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="button"

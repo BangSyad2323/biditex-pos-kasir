@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class SettingController extends Controller
 {
@@ -22,10 +23,12 @@ class SettingController extends Controller
     {
         $request->validate([
             'restaurant_name'               => 'sometimes|string|max:150',
-            'branch'                        => 'sometimes|string|max:100',
+            'branch'                        => 'nullable|string|max:100',
             'phone'                         => 'nullable|string|max:30',
             'address'                       => 'nullable|string',
             'receipt_footer'                => 'nullable|string',
+            'qris_image'                    => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+            'remove_qris'                   => 'nullable|boolean',
             'is_dine_in_enabled'            => 'sometimes|boolean',
             'dine_in_fee_type'              => 'sometimes|in:percent,fixed',
             'dine_in_fee_value'             => 'sometimes|numeric|min:0',
@@ -41,6 +44,40 @@ class SettingController extends Controller
         $tenant  = $request->user()->tenant;
         $setting = $tenant->setting;
 
+        // Kelola Upload / Hapus Foto QRIS di Cloudflare R2
+        $qrisUrl = $tenant->qris_url;
+
+        if ($request->boolean('remove_qris')) {
+            if ($qrisUrl) {
+                $oldPath = ltrim((string) parse_url($qrisUrl, PHP_URL_PATH), '/');
+                if ($oldPath !== '') {
+                    Storage::disk('r2')->delete($oldPath);
+                }
+            }
+            $qrisUrl = null;
+        }
+
+        if ($request->hasFile('qris_image')) {
+            if ($qrisUrl) {
+                $oldPath = ltrim((string) parse_url($qrisUrl, PHP_URL_PATH), '/');
+                if ($oldPath !== '') {
+                    Storage::disk('r2')->delete($oldPath);
+                }
+            }
+
+            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+            $disk = Storage::disk('r2');
+            $path = $request->file('qris_image')->store('qris', 'r2');
+
+            if (!$path) {
+                return response()->json([
+                    'message' => 'Gagal mengunggah gambar QRIS ke Cloudflare R2.',
+                ], 500);
+            }
+
+            $qrisUrl = $disk->url($path);
+        }
+
         // Update Profil Tenant
         $tenant->update([
             'name'           => $request->input('restaurant_name', $tenant->name),
@@ -48,6 +85,7 @@ class SettingController extends Controller
             'phone'          => $request->input('phone', $tenant->phone),
             'address'        => $request->input('address', $tenant->address),
             'receipt_footer' => $request->input('receipt_footer', $tenant->receipt_footer),
+            'qris_url'       => $qrisUrl,
         ]);
 
         // Update Pengaturan Operasional
