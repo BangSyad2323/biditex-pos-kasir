@@ -10,6 +10,8 @@ export default function CashierManagement() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
+  // data awal
+
   const fetchCashiers = async () => {
     try {
       setLoading(true);
