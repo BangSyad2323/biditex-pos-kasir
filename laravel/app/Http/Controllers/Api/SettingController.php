@@ -35,6 +35,7 @@ class SettingController extends Controller
             'is_online_integration_enabled' => 'sometimes|boolean',
             'online_channels'               => 'nullable|array',
             'is_custom_price_enabled'       => 'sometimes|boolean',
+            'show_product_images'           => 'sometimes|boolean',
         ]);
 
         $tenant  = $request->user()->tenant;
@@ -58,6 +59,7 @@ class SettingController extends Controller
         $setting->takeaway_fee_value            = $request->input('takeaway_fee_value', $setting->takeaway_fee_value);
         $setting->is_online_integration_enabled = $request->boolean('is_online_integration_enabled');
         $setting->is_custom_price_enabled       = $request->boolean('is_custom_price_enabled');
+        $setting->show_product_images           = $request->boolean('show_product_images', true);
 
         if ($request->has('online_channels')) {
             $setting->online_channels = $request->input('online_channels');

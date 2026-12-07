@@ -20,6 +20,7 @@ class StoreSetting extends Model
         'takeaway_fee_value',
         'is_online_integration_enabled', // Added
         'online_channels',
+        'show_product_images',
         'is_custom_price_enabled' => 'boolean'               // Added
     ];
 
@@ -30,6 +31,7 @@ class StoreSetting extends Model
         'online_channels'                => 'array',      // CRITICAL: Wajib 'array' agar tersimpan otomatis sebagai JSON di DB
         'dine_in_fee_value'              => 'decimal:2',
         'takeaway_fee_value'             => 'decimal:2',
+        'show_product_images'             => 'boolean',
     ];
 
     public function tenant(): BelongsTo

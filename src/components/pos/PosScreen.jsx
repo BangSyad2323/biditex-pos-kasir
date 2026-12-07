@@ -86,6 +86,8 @@ export default function PosScreen() {
   const [customPortion, setCustomPortion] = useState("Standard");
   const [customNotes, setCustomNotes] = useState("");
 
+  const showProductImages = settings?.show_product_images ?? true;
+
   const [customPrice, setCustomPrice] = useState("");
   const fetchMenu = async () => {
     try {
@@ -748,7 +750,6 @@ export default function PosScreen() {
               </button>
             ))}
           </div>
-
           {loadingMenu ? (
             <div className="py-20 text-center text-slate-500">
               <div className="w-8 h-8 border-3 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
@@ -762,32 +763,54 @@ export default function PosScreen() {
               </h4>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            <div
+              className={`grid gap-3 ${
+                showProductImages
+                  ? "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4"
+                  : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+              }`}
+            >
               {filteredProducts.map((prod) => (
                 <div
                   key={prod.id}
                   onClick={() => prod.is_available && addToCart(prod)}
-                  className={`bg-white rounded-2xl border border-slate-200 p-3 shadow-xs flex flex-col justify-between transition-all select-none ${prod.is_available ? "hover:border-amber-400 hover:shadow-md cursor-pointer active:scale-98" : "opacity-60 cursor-not-allowed bg-slate-50"}`}
+                  className={`bg-white border border-slate-200 shadow-xs flex flex-col justify-between transition-all select-none ${
+                    showProductImages ? "rounded-2xl p-3" : "rounded-xl p-2.5"
+                  } ${
+                    prod.is_available
+                      ? "hover:border-amber-400 hover:shadow-md cursor-pointer active:scale-98"
+                      : "opacity-60 cursor-not-allowed bg-slate-50"
+                  }`}
                 >
                   <div>
-                    <div className="h-28 w-full bg-slate-100 rounded-xl overflow-hidden mb-2.5 relative">
-                      {prod.image_url ? (
-                        <img
-                          src={getFullImageUrl(prod.image_url)}
-                          alt={prod.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-slate-300">
-                          <Utensils className="w-6 h-6" />
-                        </div>
-                      )}
-                    </div>
-                    <h5 className="font-bold text-xs text-slate-900 leading-snug line-clamp-2 mb-1">
+                    {/* Gambar hanya dirender jika showProductImages aktif */}
+                    {showProductImages && (
+                      <div className="h-28 w-full bg-slate-100 rounded-xl overflow-hidden mb-2.5 relative">
+                        {prod.image_url ? (
+                          <img
+                            src={getFullImageUrl(prod.image_url)}
+                            alt={prod.name}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-slate-300">
+                            <Utensils className="w-6 h-6" />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <h5
+                      className={`font-bold text-xs text-slate-900 leading-snug line-clamp-2 ${
+                        showProductImages ? "mb-1" : "mb-1.5"
+                      }`}
+                    >
                       {prod.name}
                     </h5>
                   </div>
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between mt-1">
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between mt-auto">
                     <span className="font-bold text-xs text-amber-700">
                       Rp {Number(prod.price).toLocaleString("id-ID")}
                     </span>

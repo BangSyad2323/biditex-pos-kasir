@@ -12,6 +12,7 @@ import {
   Plus,
   Trash2,
   Tag,
+  Image,
 } from "lucide-react";
 
 export default function StoreSettings() {
@@ -41,6 +42,7 @@ export default function StoreSettings() {
     is_online_integration_enabled: false,
     online_channels: defaultChannels,
     is_custom_price_enabled: false,
+    show_product_images: true,
   });
 
   const [customChannelName, setCustomChannelName] = useState("");
@@ -73,6 +75,11 @@ export default function StoreSettings() {
           settings.is_custom_price_enabled !== null
             ? Boolean(settings.is_custom_price_enabled)
             : false,
+        show_product_images:
+          settings.show_product_images !== undefined &&
+          settings.show_product_images !== null
+            ? Boolean(settings.show_product_images)
+            : true,
       });
     }
   }, [tenant, settings]);
@@ -287,7 +294,9 @@ export default function StoreSettings() {
                     }
                     className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-amber-500"
                   >
-                    <option value="percent">Persentase (%) dari Subtotal</option>
+                    <option value="percent">
+                      Persentase (%) dari Subtotal
+                    </option>
                     <option value="fixed">Nominal Tetap (Rp per Nota)</option>
                   </select>
                 </div>
@@ -494,6 +503,38 @@ export default function StoreSettings() {
                   className="sr-only peer"
                 />
                 <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+              </label>
+            </div>
+          </div>
+
+          {/* 5. Tampilan Gambar Produk di Layar POS */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Image className="w-4 h-4 text-purple-600 shrink-0" />
+                <div>
+                  <span className="text-xs font-bold text-slate-900">
+                    Tampilkan Foto / Gambar Produk di Kasir
+                  </span>
+                  <p className="text-[11px] text-slate-500">
+                    Nonaktifkan untuk tampilan kartu menu ringkas yang lebih
+                    cepat & muat lebih banyak di layar HP
+                  </p>
+                </div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={form.show_product_images}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      show_product_images: e.target.checked,
+                    })
+                  }
+                  className="sr-only peer"
+                />
+                <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
               </label>
             </div>
           </div>
