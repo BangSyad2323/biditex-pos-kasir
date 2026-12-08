@@ -35,6 +35,26 @@ class ProductController extends Controller
         return response()->json(['data' => $products]);
     }
 
+   /**
+     * Helper privat untuk menghapus foto lama dari Cloudflare R2 (jika URL berasal dari R2_URL)
+     */
+    private function deleteR2ImageIfExists(?string $imageUrl): void
+    {
+        if (!$imageUrl) {
+            return;
+        }
+
+        $r2BaseUrl = rtrim((string) config('filesystems.disks.r2.url'), '/');
+
+        // Hanya hapus jika URL memang milik bucket R2 kita (bukan link eksternal seperti Unsplash)
+        if ($r2BaseUrl !== '' && str_starts_with($imageUrl, $r2BaseUrl)) {
+            $oldPath = ltrim((string) parse_url($imageUrl, PHP_URL_PATH), '/');
+            if ($oldPath !== '') {
+                Storage::disk('r2')->delete($oldPath);
+            }
+        }
+    }
+
     public function store(Request $request)
     {
         $request->validate([
@@ -49,10 +69,19 @@ class ProductController extends Controller
 
         $imageUrl = $request->input('image_url');
 
-        // Jika user mengunggah file foto lokal
+        // Upload file foto produk ke Cloudflare R2
         if ($request->hasFile('image_file')) {
-            $path = $request->file('image_file')->store('products', 'public');
-            $imageUrl = Storage::url($path); // Menghasilkan /storage/products/namafile.jpg
+            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+            $disk = Storage::disk('r2');
+            $path = $request->file('image_file')->store('products', 'r2');
+
+            if (!$path) {
+                return response()->json([
+                    'message' => 'Gagal mengunggah foto produk ke Cloudflare R2.',
+                ], 500);
+            }
+
+            $imageUrl = $disk->url($path);
         }
 
         $product = Product::create([
@@ -75,7 +104,7 @@ class ProductController extends Controller
     public function update(Request $request, $id)
     {
         $tenantId = $request->user()->tenant_id;
-        $product = Product::where('tenant_id', $tenantId)->findOrFail($id);
+        $product  = Product::where('tenant_id', $tenantId)->findOrFail($id);
 
         $request->validate([
             'name'         => 'sometimes|string|max:150',
@@ -89,16 +118,25 @@ class ProductController extends Controller
 
         $imageUrl = $request->input('image_url', $product->image_url);
 
-        // Jika mengunggah file foto baru
+        // Jika mengunggah file foto baru ke Cloudflare R2
         if ($request->hasFile('image_file')) {
-            // Hapus foto lama dari disk jika ada
-            if ($product->image_url && str_contains($product->image_url, '/storage/')) {
-                $oldPath = str_replace('/storage/', '', $product->image_url);
-                Storage::disk('public')->delete($oldPath);
+            // Hapus foto lama di R2 (aman: jika foto lama link eksternal, tidak ikut dihapus)
+            $this->deleteR2ImageIfExists($product->image_url);
+
+            /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+            $disk = Storage::disk('r2');
+            $path = $request->file('image_file')->store('products', 'r2');
+
+            if (!$path) {
+                return response()->json([
+                    'message' => 'Gagal mengunggah foto produk ke Cloudflare R2.',
+                ], 500);
             }
 
-            $path = $request->file('image_file')->store('products', 'public');
-            $imageUrl = Storage::url($path);
+            $imageUrl = $disk->url($path);
+        } elseif ($request->has('image_url') && $request->input('image_url') !== $product->image_url) {
+            // Jika user mengganti/mengosongkan URL secara manual saat mode URL, bersihkan file lama di R2
+            $this->deleteR2ImageIfExists($product->image_url);
         }
 
         $product->update([
@@ -107,7 +145,9 @@ class ProductController extends Controller
             'price'        => $request->input('price', $product->price),
             'image_url'    => $imageUrl,
             'description'  => $request->input('description', $product->description),
-            'is_available' => $request->has('is_available') ? filter_var($request->is_available, FILTER_VALIDATE_BOOLEAN) : $product->is_available,
+            'is_available' => $request->has('is_available')
+                ? filter_var($request->is_available, FILTER_VALIDATE_BOOLEAN)
+                : $product->is_available,
         ]);
 
         return response()->json([
@@ -119,12 +159,10 @@ class ProductController extends Controller
     public function destroy(Request $request, $id)
     {
         $tenantId = $request->user()->tenant_id;
-        $product = Product::where('tenant_id', $tenantId)->findOrFail($id);
+        $product  = Product::where('tenant_id', $tenantId)->findOrFail($id);
 
-        if ($product->image_url && str_contains($product->image_url, '/storage/')) {
-            $oldPath = str_replace('/storage/', '', $product->image_url);
-            Storage::disk('public')->delete($oldPath);
-        }
+        // Hapus file foto dari Cloudflare R2 sebelum menghapus record produk
+        $this->deleteR2ImageIfExists($product->image_url);
 
         $product->delete();
 

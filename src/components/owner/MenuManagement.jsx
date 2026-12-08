@@ -63,14 +63,16 @@ export default function MenuManagement() {
   };
 
   const getFullImageUrl = (url) => {
-  if (!url) return null;
-  if (url.startsWith('/storage/')) {
-    // Sesuaikan URL Backend Laravel kamu (cth: http://localhost:8000)
-    const backendUrl = import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://localhost:8000';
-    return `${backendUrl}${url}`;
-  }
-  return url;
-};
+    if (!url) return null;
+    if (url.startsWith("/storage/")) {
+      // Sesuaikan URL Backend Laravel kamu (cth: http://localhost:8000)
+      const backendUrl =
+        import.meta.env.VITE_API_BASE_URL?.replace("/api", "") ||
+        "http://localhost:8000";
+      return `${backendUrl}${url}`;
+    }
+    return url;
+  };
 
   useEffect(() => {
     fetchData();
@@ -349,7 +351,11 @@ export default function MenuManagement() {
             >
               <div className="h-40 bg-slate-100 relative overflow-hidden">
                 {prod.image_url ? (
-                  <img src={getFullImageUrl(prod.image_url)} alt={prod.name} className="w-full h-full object-cover" />
+                  <img
+                    src={getFullImageUrl(prod.image_url)}
+                    alt={prod.name}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
                     <ImageIcon className="w-8 h-8 mb-1" />
@@ -582,7 +588,7 @@ export default function MenuManagement() {
                     className={`flex-1 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${imageMode === "file" ? "bg-white text-slate-800 shadow-xs" : "text-slate-600"}`}
                   >
                     <Upload className="w-3.5 h-3.5 text-amber-500" />
-                    <span>Upload Foto Lokal</span>
+                    <span>Upload Foto</span>
                   </button>
                 </div>
 
@@ -603,8 +609,19 @@ export default function MenuManagement() {
                   <div className="p-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-center">
                     <input
                       type="file"
-                      accept="image/*"
-                      onChange={(e) => setSelectedFile(e.target.files[0])}
+                      accept="image/jpeg,image/png,image/jpg,image/webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 2 * 1024 * 1024) {
+                          alert(
+                            "Ukuran foto maksimal 2MB. Silakan pilih atau kompres foto terlebih dahulu.",
+                          );
+                          e.target.value = "";
+                          return;
+                        }
+                        setSelectedFile(file);
+                      }}
                       className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100 cursor-pointer"
                     />
                     {selectedFile && (
