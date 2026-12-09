@@ -37,6 +37,9 @@ class SettingController extends Controller
             'takeaway_fee_value'            => 'sometimes|numeric|min:0',
             'is_online_integration_enabled' => 'sometimes|boolean',
             'online_channels'               => 'nullable|array',
+            'online_channels.*.key'       => 'required|string',
+            'online_channels.*.label'     => 'required|string',
+            'online_channels.*.is_active' => 'required|boolean',
             'is_custom_price_enabled'       => 'sometimes|boolean',
             'show_product_images'           => 'sometimes|boolean',
         ]);
@@ -99,9 +102,18 @@ class SettingController extends Controller
         $setting->is_custom_price_enabled       = $request->boolean('is_custom_price_enabled');
         $setting->show_product_images           = $request->boolean('show_product_images', true);
 
-        if ($request->has('online_channels')) {
-            $setting->online_channels = $request->input('online_channels');
-        }
+      if ($request->has('online_channels')) {
+        $setting->online_channels = collect($request->input('online_channels', []))
+        ->map(function ($ch) {
+            return [
+                'key'       => $ch['key'] ?? '',
+                'label'     => $ch['label'] ?? '',
+                'is_active' => filter_var($ch['is_active'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ];
+        })
+        ->values()
+        ->all();
+      }
 
         $setting->save();
 
