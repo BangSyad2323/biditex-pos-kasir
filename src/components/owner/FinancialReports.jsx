@@ -168,12 +168,14 @@ export default function FinancialReports({ onOpenOrderDetail }) {
 
   // Buka Modal Rekap OFD
   const handleOpenOfdModal = () => {
-    const defaultChannel = activeOfdChannels[0]?.label || "ShopeeFood";
-    const todayPosCount = data?.ofd_reconciliation?.today_pos_count || "";
+    const unreconciledList = ofd_reconciliation?.unreconciled_channels || [];
+    const firstUnreconciled = unreconciledList[0];
+    const defaultChannel =
+      firstUnreconciled?.channel || activeOfdChannels[0]?.label || "ShopeeFood";
 
     setOfdChannel(defaultChannel);
     setOfdAmount("");
-    setOfdOrderCount(todayPosCount ? String(todayPosCount) : "");
+    setOfdOrderCount(firstUnreconciled ? String(firstUnreconciled.count) : "");
     setOfdNotes("");
     setShowOfdModal(true);
   };
@@ -492,6 +494,7 @@ export default function FinancialReports({ onOpenOrderDetail }) {
       </div>
 
       {/* BANNER PERINGATAN: Order Online Hari Ini Belum Diinput Pendapatan Bersihnya */}
+      {/* BANNER PERINGATAN: Order Online Hari Ini Belum Diinput Pendapatan Bersihnya */}
       {isOfdEnabled && ofd_reconciliation?.has_unreconciled_ofd && (
         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3">
@@ -500,21 +503,11 @@ export default function FinancialReports({ onOpenOrderDetail }) {
             </div>
             <div className="text-xs text-amber-950">
               <p className="font-bold text-sm text-amber-900">
-                Pendapatan Bersih OFD Hari Ini Belum Diinput
+                Rekap Pendapatan Bersih OFD Belum Lengkap
               </p>
               <p className="text-amber-800 mt-0.5 leading-relaxed">
-                Tercatat{" "}
-                <strong>
-                  {ofd_reconciliation.today_pos_count} pesanan online
-                </strong>{" "}
-                di kasir hari ini dengan estimasi tagihan kotor{" "}
-                <strong>
-                  Rp{" "}
-                  {Number(
-                    ofd_reconciliation.today_pos_gross || 0,
-                  ).toLocaleString("id-ID")}
-                </strong>
-                . Input pendapatan cair bersih saat closing agar Total Penjualan & Saldo Riil akurat.
+                Masih ada transaksi pesanan online hari ini yang belum diinput
+                pendapatan cair bersihnya.
               </p>
             </div>
           </div>
@@ -528,7 +521,6 @@ export default function FinancialReports({ onOpenOrderDetail }) {
           </button>
         </div>
       )}
-
       {/* 5 Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* Omzet Penjualan Riil */}
@@ -565,7 +557,9 @@ export default function FinancialReports({ onOpenOrderDetail }) {
           <div className="text-xl font-bold text-slate-900 font-sans tracking-tight">
             Rp {Number(summary.service_charges ?? 0).toLocaleString("id-ID")}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Layanan + Kemasan</div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            Layanan + Kemasan
+          </div>
         </div>
 
         {/* Total Pengeluaran */}
@@ -581,7 +575,9 @@ export default function FinancialReports({ onOpenOrderDetail }) {
           <div className="text-xl font-bold text-rose-600 font-sans tracking-tight">
             Rp {Number(summary.total_expenses ?? 0).toLocaleString("id-ID")}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Total Kas Keluar</div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            Total Kas Keluar
+          </div>
         </div>
 
         {/* Laba Bersih */}
@@ -1211,7 +1207,8 @@ export default function FinancialReports({ onOpenOrderDetail }) {
                   </h3>
 
                   <p className="text-[11px] text-slate-500">
-                   Masukkan Pendapatan bersih setelah potongan komisi & promo aplikasi
+                    Masukkan Pendapatan bersih setelah potongan komisi & promo
+                    aplikasi
                   </p>
                 </div>
               </div>
@@ -1225,16 +1222,56 @@ export default function FinancialReports({ onOpenOrderDetail }) {
             </div>
 
             <form onSubmit={handleSaveOfdIncome} className="p-5 space-y-4">
-              {Number(ofd_reconciliation?.today_pos_count || 0) > 0 && (
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 flex items-center justify-between">
-                  <span>Order Online Kasir Hari Ini:</span>
-                  <span className="font-bold text-slate-900">
-                    {ofd_reconciliation.today_pos_count} order (Kotor Rp{" "}
-                    {Number(
-                      ofd_reconciliation.today_pos_gross || 0,
-                    ).toLocaleString("id-ID")}
-                    )
-                  </span>
+             {Number(ofd_reconciliation?.today_pos_count || 0) > 0 && (
+                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 text-[11px] text-slate-700 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-blue-900/80">Order Online Kasir Hari Ini:</span>
+                    <span className="font-bold text-blue-950">
+                      {ofd_reconciliation.today_pos_count} order (Kotor Rp{" "}
+                      {Number(
+                        ofd_reconciliation.today_pos_gross || 0,
+                      ).toLocaleString("id-ID")}
+                      )
+                    </span>
+                  </div>
+
+                  {Array.isArray(ofd_reconciliation?.unreconciled_channels) &&
+                    ofd_reconciliation.unreconciled_channels.length > 0 && (
+                      <div className="pt-2 border-t border-blue-200/70 space-y-1.5">
+                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                          <span>Belum Diinput Closing:</span>
+                          <span>
+                            {ofd_reconciliation.unreconciled_count} order • Rp{" "}
+                            {Number(
+                              ofd_reconciliation.unreconciled_gross || 0,
+                            ).toLocaleString("id-ID")}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {ofd_reconciliation.unreconciled_channels.map(
+                            (item) => (
+                              <button
+                                key={item.channel}
+                                type="button"
+                                onClick={() => {
+                                  setOfdChannel(item.channel);
+                                  setOfdOrderCount(String(item.count));
+                                }}
+                                className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                  ofdChannel === item.channel
+                                    ? "bg-blue-600 border-blue-600 text-white shadow-xs"
+                                    : "bg-white hover:bg-blue-100/70 border-blue-200 text-blue-800"
+                                }`}
+                              >
+                                {item.channel}: {item.count} trx (Rp{" "}
+                                {Number(item.gross).toLocaleString("id-ID")})
+                              </button>
+                            ),
+                          )}
+                        </div>
+                      </div>
+                    )}
                 </div>
               )}
 

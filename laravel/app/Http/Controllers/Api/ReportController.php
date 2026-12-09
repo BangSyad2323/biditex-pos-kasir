@@ -109,23 +109,62 @@ class ReportController extends Controller
         $onlineCount   = (clone $baseQuery)->where('order_type', 'online')->where('ofd_gross_amount', '>', 0)->count();
 
         // 7. Pengecekan Peringatan OFD HARI INI (Apakah ada order online kasir yang belum diinput pendapatan bersihnya?)
+        
+
+         // 7. Pengecekan Peringatan & Sisa OFD HARI INI per Channel
+       // 7. Pengecekan Peringatan & Sisa OFD HARI INI per Channel (Mendukung input bertahap/susulan)
         $today = Carbon::today();
-        $todayPosOnlineQuery = Order::where('tenant_id', $tenantId)
+        $todayOnlineOrders = Order::where('tenant_id', $tenantId)
             ->whereDate('created_at', $today)
             ->where('order_type', 'online')
-            ->where('ofd_gross_amount', '>', 0);
+            ->get();
 
-        $todayPosOnlineCount = (clone $todayPosOnlineQuery)->count();
-        $todayPosOnlineGross = (float) (clone $todayPosOnlineQuery)->sum('ofd_gross_amount');
+        // Kelompokkan order kasir hari ini berdasarkan channel
+        $posByChannel = $todayOnlineOrders
+            ->where('ofd_gross_amount', '>', 0)
+            ->groupBy(fn($o) => trim((string) ($o->online_channel ?: 'Online')));
 
-        $todayOwnerOfdNet = (float) Order::where('tenant_id', $tenantId)
-            ->whereDate('created_at', $today)
-            ->where('order_type', 'online')
+        // Kelompokkan rekap closing owner hari ini berdasarkan channel
+        $ownerByChannel = $todayOnlineOrders
             ->where('total_amount', '>', 0)
-            ->sum('total_amount');
+            ->groupBy(fn($o) => trim((string) ($o->online_channel ?: 'Online')));
 
-        $isOfdEnabled        = (bool) ($settings?->is_online_integration_enabled ?? false);
-        $hasUnreconciledOfd  = $isOfdEnabled && $todayPosOnlineCount > 0 && $todayOwnerOfdNet <= 0;
+        $unreconciledChannels = [];
+        $unreconciledCount    = 0;
+        $unreconciledGross    = 0;
+
+        foreach ($posByChannel as $channelName => $posOrders) {
+            $ownerClosings = $ownerByChannel->get($channelName);
+
+            // Ambil waktu rekap closing terakhir untuk channel ini hari ini (jika pernah diinput)
+            $lastClosingAt = $ownerClosings?->max('created_at');
+
+            // Ambil hanya order kasir yang masuk SETELAH closing terakhir
+            $pendingPosOrders = $lastClosingAt
+                ? $posOrders->filter(fn($o) => $o->created_at > $lastClosingAt)
+                : $posOrders;
+
+            if ($pendingPosOrders->isNotEmpty()) {
+                $chCount = $pendingPosOrders->count();
+                $chGross = (float) $pendingPosOrders->sum('ofd_gross_amount');
+
+                $unreconciledChannels[] = [
+                    'channel' => $channelName,
+                    'count'   => $chCount,
+                    'gross'   => $chGross,
+                ];
+
+                $unreconciledCount += $chCount;
+                $unreconciledGross += $chGross;
+            }
+        }
+
+        $todayPosOnlineCount = $todayOnlineOrders->where('ofd_gross_amount', '>', 0)->count();
+        $todayPosOnlineGross = (float) $todayOnlineOrders->where('ofd_gross_amount', '>', 0)->sum('ofd_gross_amount');
+        $todayOwnerOfdNet    = (float) $todayOnlineOrders->where('total_amount', '>', 0)->sum('total_amount');
+
+        $isOfdEnabled       = (bool) ($settings?->is_online_integration_enabled ?? false);
+        $hasUnreconciledOfd = $isOfdEnabled && count($unreconciledChannels) > 0;
 
         // Paginated orders list
         $perPage         = (int) $request->input('per_page', 10);
@@ -149,11 +188,14 @@ class ReportController extends Controller
                 'end_date'                => $endDate,
             ],
             'ofd_reconciliation' => [
-                'is_ofd_enabled'       => $isOfdEnabled,
-                'has_unreconciled_ofd' => $hasUnreconciledOfd,
-                'today_pos_count'      => $todayPosOnlineCount,
-                'today_pos_gross'      => $todayPosOnlineGross,
-                'today_owner_net'      => $todayOwnerOfdNet,
+                'is_ofd_enabled'        => $isOfdEnabled,
+                'has_unreconciled_ofd'  => $hasUnreconciledOfd,
+                'today_pos_count'       => $todayPosOnlineCount,
+                'today_pos_gross'       => $todayPosOnlineGross,
+                'today_owner_net'       => $todayOwnerOfdNet,
+                'unreconciled_count'    => $unreconciledCount,
+                'unreconciled_gross'    => $unreconciledGross,
+                'unreconciled_channels' => $unreconciledChannels,
             ],
             'top_products' => $topProducts,
             'payment_breakdown' => [
