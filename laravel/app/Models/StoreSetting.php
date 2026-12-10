@@ -21,7 +21,8 @@ class StoreSetting extends Model
         'is_online_integration_enabled', // Added
         'online_channels',
         'show_product_images',
-        'is_custom_price_enabled' => 'boolean'               // Added
+        'is_custom_price_enabled' => 'boolean',
+        'paper_size',          // Added
     ];
 
     protected $casts = [

@@ -1,5 +1,6 @@
 import React from "react";
 
+
 export default function DualReceiptPrintModal({
   isOpen,
   onClose,
@@ -12,6 +13,7 @@ export default function DualReceiptPrintModal({
   const isOnline = order.order_type === "online";
   const displayTotal =
     Number(order.total_amount) || Number(order.ofd_gross_amount) || 0;
+  const paperMaxWidth = settings?.paper_size === "58mm" ? "max-w-[58mm]" : "max-w-[80mm]";
 
   return (
     <div
@@ -71,7 +73,7 @@ export default function DualReceiptPrintModal({
       {/* ========================================================================= */}
       {/* SECTION 1: STRUK PELANGGAN (CUSTOMER RECEIPT) */}
       {/* ========================================================================= */}
-      <div className="receipt-page-break p-4 max-w-[80mm] mx-auto font-mono text-[11px] text-slate-900 leading-tight space-y-3 bg-white">
+      <div className={`receipt-page-break p-4 ${paperMaxWidth} mx-auto font-mono text-[11px] text-slate-900 leading-tight space-y-3 bg-white`}>
         {/* Header Toko */}
         {isOnline && order.online_order_id && (
           <div className="flex justify-between font-bold text-slate-900">
@@ -280,7 +282,7 @@ export default function DualReceiptPrintModal({
       {/* ========================================================================= */}
       {/* SECTION 2: STRUK DAPUR (KITCHEN TICKET) */}
       {/* ========================================================================= */}
-      <div className="p-4 max-w-[80mm] mx-auto font-mono text-slate-900 leading-tight space-y-4 bg-white">
+      <div className={`p-4 ${paperMaxWidth} mx-auto font-mono text-slate-900 leading-tight space-y-4 bg-white`}>
         {/* Header Dapur */}
         <div className="text-center pb-2 border-b-2 border-black">
           <div className="text-sm uppercase font-bold tracking-widest text-slate-900">

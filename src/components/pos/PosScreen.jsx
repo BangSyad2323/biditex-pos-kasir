@@ -28,6 +28,12 @@ import CustomerReceiptModal from "./CustomerReceiptModal";
 import KitchenReceiptModal from "./KitchenReceiptModal";
 import CashierHistoryModal from "./CashierHistoryModal";
 import DualReceiptPrintModal from "./DualReceiptPrintModal";
+import {
+  printOrderBluetooth,
+  connectBluetoothPrinter,
+  isBluetoothPrinterConnected,
+  getConnectedPrinterName,
+} from "../../utils/bluetoothPrinter";
 
 export default function PosScreen() {
   const {
@@ -65,6 +71,9 @@ export default function PosScreen() {
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [cashGiven, setCashGiven] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  const [btPrinterName, setBtPrinterName] = useState(getConnectedPrinterName());
+  const [printingBtMode, setPrintingBtMode] = useState(null); // null | 'dual' | 'customer' | 'kitchen'
 
   // Completed Order & Receipts
   const [completedOrder, setCompletedOrder] = useState(null);
@@ -168,6 +177,38 @@ export default function PosScreen() {
         },
       ];
     });
+  };
+
+  const handleConnectPrinter = async () => {
+    try {
+      const { deviceName } = await connectBluetoothPrinter();
+      setBtPrinterName(deviceName);
+      alert(`Printer Bluetooth "${deviceName}" berhasil terhubung!`);
+    } catch (err) {
+      if (err?.name !== "NotFoundError") {
+        alert(err.message || "Gagal menghubungkan printer Bluetooth.");
+      }
+    }
+  };
+
+  const handleBluetoothPrint = async (mode = "dual") => {
+    if (!completedOrder) return;
+    try {
+      setPrintingBtMode(mode);
+      await printOrderBluetooth({
+        order: completedOrder,
+        tenant,
+        settings,
+        mode,
+      });
+      setBtPrinterName(getConnectedPrinterName());
+    } catch (err) {
+      if (err?.name !== "NotFoundError") {
+        alert(err.message || "Gagal mencetak ke printer Bluetooth.");
+      }
+    } finally {
+      setPrintingBtMode(null);
+    }
   };
   // suara cring
 
@@ -362,17 +403,30 @@ export default function PosScreen() {
       setShowSuccessModal(true);
       playCashRegisterSound();
 
-      setTimeout(() => {
-        const receiptEl = document.getElementById("dual-receipt-print-wrapper");
-        if (receiptEl) {
-          window.print();
+      setTimeout(async () => {
+        if (isBluetoothPrinterConnected()) {
+          // Otomatis cetak struk pelanggan + nota dapur langsung ke Bluetooth tanpa dialog PDF
+          try {
+            await printOrderBluetooth({
+              order: newOrder,
+              tenant,
+              settings,
+              mode: "dual",
+            });
+          } catch (btErr) {
+            console.warn("Auto print Bluetooth gagal:", btErr);
+          }
         } else {
-          setTimeout(() => {
+          // Fallback ke browser print jika belum menyambungkan printer Bluetooth
+          const receiptEl = document.getElementById(
+            "dual-receipt-print-wrapper",
+          );
+          if (receiptEl) {
             window.print();
-          }, 500);
+          }
         }
         refreshContext();
-      }, 500);
+      }, 400);
     } catch (err) {
       alert(err.response?.data?.message || "Gagal memproses transaksi.");
     } finally {
@@ -760,6 +814,22 @@ export default function PosScreen() {
             <div className="flex items-center gap-2 w-full md:w-auto justify-start md:justify-end overflow-x-auto pb-1 md:pb-0 scrollbar-none shrink-0">
               <button
                 type="button"
+                onClick={handleConnectPrinter}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  btPrinterName
+                    ? "bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700"
+                    : "bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600"
+                }`}
+              >
+                <Printer
+                  className={`w-3.5 h-3.5 ${btPrinterName ? "text-blue-600" : "text-slate-400"}`}
+                />
+                <span>
+                  {btPrinterName ? `BT: ${btPrinterName}` : "Sambung Printer"}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowExpenseModal(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
@@ -1136,24 +1206,45 @@ export default function PosScreen() {
                 berhasil disimpan.
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            {/* Tombol Cetak Langsung via Bluetooth */}
+            <div className="pt-2 space-y-2">
               <button
                 type="button"
-                onClick={() => setShowCustomerReceipt(true)}
-                className="py-3 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex flex-col items-center gap-1.5 cursor-pointer"
+                disabled={Boolean(printingBtMode)}
+                onClick={() => handleBluetoothPrint("dual")}
+                className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-blue-600/20 cursor-pointer disabled:opacity-50"
               >
                 <Printer className="w-4 h-4" />
-                <span>Cetak Struk Pelanggan</span>
+                <span>
+                  {printingBtMode === "dual"
+                    ? "Mencetak ke Bluetooth..."
+                    : btPrinterName
+                      ? `Cetak Bluetooth (${btPrinterName})`
+                      : "Cetak Langsung via Bluetooth"}
+                </span>
               </button>
-              <button
-                type="button"
-                onClick={() => setShowKitchenReceipt(true)}
-                className="py-3 px-3 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex flex-col items-center gap-1.5 cursor-pointer"
-              >
-                <ChefHat className="w-4 h-4 text-amber-400" />
-                <span>Cetak Struk Dapur</span>
-              </button>
+
+              {/* Tombol Preview / Print Browser Cadangan */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowCustomerReceipt(true)}
+                  className="py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Preview Pelanggan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowKitchenReceipt(true)}
+                  className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ChefHat className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Preview Dapur</span>
+                </button>
+              </div>
             </div>
+
             <button
               type="button"
               onClick={() => {

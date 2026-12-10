@@ -42,6 +42,7 @@ class SettingController extends Controller
             'online_channels.*.is_active' => 'required|boolean',
             'is_custom_price_enabled'       => 'sometimes|boolean',
             'show_product_images'           => 'sometimes|boolean',
+            'paper_size'                    => 'sometimes|in:58mm,80mm',
         ]);
 
         $tenant  = $request->user()->tenant;
@@ -101,6 +102,7 @@ class SettingController extends Controller
         $setting->is_online_integration_enabled = $request->boolean('is_online_integration_enabled');
         $setting->is_custom_price_enabled       = $request->boolean('is_custom_price_enabled');
         $setting->show_product_images           = $request->boolean('show_product_images', true);
+        $setting->paper_size                    = $request->input('paper_size', $setting->paper_size ?? '58mm'); 
 
       if ($request->has('online_channels')) {
         $setting->online_channels = collect($request->input('online_channels', []))

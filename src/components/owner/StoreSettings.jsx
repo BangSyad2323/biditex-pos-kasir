@@ -40,6 +40,7 @@ export default function StoreSettings() {
     phone: "",
     address: "",
     receipt_footer: "",
+    paper_size: "58mm",
     is_dine_in_enabled: true,
     dine_in_fee_type: "percent",
     dine_in_fee_value: 0,
@@ -62,6 +63,7 @@ export default function StoreSettings() {
         phone: tenant.phone || "",
         address: tenant.address || "",
         receipt_footer: tenant.receipt_footer || "",
+        paper_size: settings.paper_size || "58mm",
         is_dine_in_enabled: settings.is_dine_in_enabled ?? true,
         dine_in_fee_type: settings.dine_in_fee_type || "percent",
         dine_in_fee_value: settings.dine_in_fee_value ?? 0,
@@ -173,6 +175,7 @@ export default function StoreSettings() {
       formData.append("phone", form.phone || "");
       formData.append("address", form.address || "");
       formData.append("receipt_footer", form.receipt_footer || "");
+      formData.append("paper_size", form.paper_size || "58mm");
 
       // 2. Pengaturan Operasional (Boolean dikirim sebagai "1" atau "0" agar lolos validasi boolean Laravel)
       formData.append(
@@ -343,6 +346,58 @@ export default function StoreSettings() {
               placeholder="Contoh: Terima kasih atas kunjungan Anda! Selamat menikmati hidangan kami."
               className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500"
             />
+          </div>
+
+          {/* Ukuran Kertas Printer Thermal */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Ukuran Kertas Printer Thermal
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[
+                {
+                  value: "58mm",
+                  title: "58 mm (Standar UMKM)",
+                  desc: "Printer Bluetooth mini / portabel (32 kolom)",
+                },
+                {
+                  value: "80mm",
+                  title: "80 mm (Kertas Lebar)",
+                  desc: "Printer kasir meja / Smartcom SM802 (48 kolom)",
+                },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setForm({ ...form, paper_size: opt.value })}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    form.paper_size === opt.value
+                      ? "bg-amber-50/80 border-amber-500 ring-1 ring-amber-500/30"
+                      : "bg-slate-50 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900">
+                      {opt.title}
+                    </span>
+                    <span
+                      className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
+                        form.paper_size === opt.value
+                          ? "border-amber-600 bg-amber-500"
+                          : "border-slate-300 bg-white"
+                      }`}
+                    >
+                      {form.paper_size === opt.value && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {opt.desc}
+                  </p>
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Upload Foto QRIS Toko */}
