@@ -452,6 +452,50 @@ export default function PosScreen() {
     }
   };
 
+  // 1. Taruh helper ini di dalam komponen (sebelum return)
+  // 1. Helper nominal uang cepat berbasis pecahan ratusan ribu (berlaku sampai jutaan)
+  const quickCashOptions = React.useMemo(() => {
+    const total = Number(grandTotal) || 0;
+    if (total <= 0) return [];
+
+    // Pisahkan kelipatan 100.000 di bawah total dan sisa puluhannya (0 - 99.999)
+    const baseHundred = Math.floor(total / 100000) * 100000;
+    const remainder = total % 100000;
+
+    let candidates = [];
+
+    if (remainder === 0) {
+      // Jika total sudah pas kelipatan 100.000 (misal 100.000, 200.000, 1.000.000)
+      candidates = [total + 20000, total + 50000, total + 100000];
+    } else if (remainder < 20000) {
+      // Aturan 1: sisa < 20.000 -> +20k, +50k, +100k
+      candidates = [
+        baseHundred + 20000,
+        baseHundred + 50000,
+        baseHundred + 100000,
+      ];
+    } else if (remainder < 50000) {
+      // Aturan 2: sisa < 50.000 -> +40k (jika < 50k), +50k, +100k
+      if (remainder < 40000) {
+        candidates.push(baseHundred + 40000);
+      }
+      candidates.push(baseHundred + 50000, baseHundred + 100000);
+    } else {
+      // Aturan 3: sisa < 100.000 -> +70k (jika < 70k), +80k (jika < 80k), +100k
+      if (remainder < 70000) {
+        candidates.push(baseHundred + 70000);
+      }
+      if (remainder < 80000) {
+        candidates.push(baseHundred + 80000);
+      }
+      candidates.push(baseHundred + 100000);
+    }
+
+    // Gabungkan Uang Pas di awal + kandidat unik yang lebih besar dari total
+    const uniqueHigher = [...new Set(candidates)].filter((amt) => amt > total);
+    return [total, ...uniqueHigher];
+  }, [grandTotal]);
+
   // FUNGSI REFRESH
   const handleTouchStart = (e) => {
     if (window.scrollY === 0 && !showPaymentModal && !showMobileCartModal) {
@@ -1137,12 +1181,42 @@ export default function PosScreen() {
                     </label>
                     <input
                       type="number"
+                      inputMode="numeric"
                       min={grandTotal}
                       value={cashGiven}
+                      onFocus={(e) => e.target.select()}
+                      onMouseUp={(e) => e.preventDefault()}
                       onChange={(e) => setCashGiven(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:outline-none focus:border-amber-500"
                     />
+
+                    {/* Kotak Pilihan Uang Cepat */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
+                      {quickCashOptions.map((amount, index) => {
+                        const isExact =
+                          index === 0 && amount === Number(grandTotal);
+                        const isSelected = Number(cashGiven) === amount;
+
+                        return (
+                          <button
+                            key={amount}
+                            type="button"
+                            onClick={() => setCashGiven(String(amount))}
+                            className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                              isSelected
+                                ? "border-amber-500 bg-amber-50 text-amber-800"
+                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                            }`}
+                          >
+                            {isExact
+                              ? "Uang Pas"
+                              : `Rp ${amount.toLocaleString("id-ID")}`}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-600">
                       Kembalian:
