@@ -1,5 +1,7 @@
 // src/utils/bluetoothPrinter.js
 
+// src/utils/bluetoothPrinter.js
+
 const PRINTER_SERVICES = [
   "000018f0-0000-1000-8000-00805f9b34fb", // Standar BLE Thermal Printer (Smartcom, Eppos, Panda, VSC)
   "e7810a71-73ae-499d-8c15-faa9aef0c3f2", // Generic / Star BLE
@@ -7,68 +9,13 @@ const PRINTER_SERVICES = [
   "0000ff00-0000-1000-8000-00805f9b34fb", // Chinese Thermal Printer
 ];
 
+const STORAGE_KEY_ID = "kasirku_bt_printer_id";
+const STORAGE_KEY_NAME = "kasirku_bt_printer_name";
+
 let cachedCharacteristic = null;
 let cachedDevice = null;
 
-const ESC = 0x1b;
-const GS = 0x1d;
-
-const CMD = {
-  INIT: [ESC, 0x40],
-  ALIGN_LEFT: [ESC, 0x61, 0x00],
-  ALIGN_CENTER: [ESC, 0x61, 0x01],
-  ALIGN_RIGHT: [ESC, 0x61, 0x02],
-  BOLD_ON: [ESC, 0x45, 0x01],
-  BOLD_OFF: [ESC, 0x45, 0x00],
-  TEXT_NORMAL: [GS, 0x21, 0x00],
-  TEXT_DOUBLE_HEIGHT: [GS, 0x21, 0x01],
-  TEXT_LARGE: [GS, 0x21, 0x11],
-  FEED_3_LINES: [ESC, 0x64, 0x03],
-  CUT_PAPER: [GS, 0x56, 0x41, 0x03],
-};
-
-function encodeText(str) {
-  const clean = String(str || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\x20-\x7E\n]/g, "");
-  return Array.from(new TextEncoder().encode(clean));
-}
-
-function wrapText(text, maxWidth = 32) {
-  const words = String(text || "").split(" ");
-  const lines = [];
-  let currentLine = "";
-
-  for (const word of words) {
-    if ((currentLine + (currentLine ? " " : "") + word).length <= maxWidth) {
-      currentLine += (currentLine ? " " : "") + word;
-    } else {
-      if (currentLine) lines.push(currentLine);
-      currentLine = word.slice(0, maxWidth);
-    }
-  }
-  if (currentLine) lines.push(currentLine);
-  return lines.join("\n") + "\n";
-}
-
-function formatLine(left, right, width = 32) {
-  const l = String(left || "");
-  const r = String(right || "");
-  const space = width - l.length - r.length;
-  if (space <= 1) {
-    return `${l.slice(0, Math.max(0, width - r.length - 1))} ${r}\n`;
-  }
-  return `${l}${" ".repeat(space)}${r}\n`;
-}
-
-function separator(width = 32, char = "-") {
-  return `${char.repeat(width)}\n`;
-}
-
-function formatRp(num) {
-  return `Rp ${Number(num || 0).toLocaleString("id-ID")}`;
-}
+// ... (biarkan konstanta ESC, GS, CMD, encodeText, wrapText, formatLine, separator, formatRp tetap sama) ...
 
 export function isBluetoothPrinterConnected() {
   return Boolean(cachedDevice?.gatt?.connected && cachedCharacteristic);
@@ -78,25 +25,14 @@ export function getConnectedPrinterName() {
   return cachedDevice?.gatt?.connected ? cachedDevice.name || "Printer Thermal" : null;
 }
 
+export function getSavedPrinterName() {
+  return localStorage.getItem(STORAGE_KEY_NAME) || null;
+}
+
 /**
- * Hubungkan perangkat Bluetooth (memunculkan popup Chrome)
+ * Helper internal: sambungkan GATT & temukan characteristic tulis dari objek device
  */
-export async function connectBluetoothPrinter() {
-  if (!navigator.bluetooth) {
-    throw new Error(
-      "Browser ini tidak mendukung Bluetooth langsung. Gunakan Google Chrome di Android atau Desktop.",
-    );
-  }
-
-  if (cachedDevice?.gatt?.connected && cachedCharacteristic) {
-    return { deviceName: cachedDevice.name || "Printer Thermal" };
-  }
-
-  const device = await navigator.bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: PRINTER_SERVICES,
-  });
-
+async function setupDeviceGatt(device) {
   const server = await device.gatt.connect();
   const services = await server.getPrimaryServices();
 
@@ -119,9 +55,71 @@ export async function connectBluetoothPrinter() {
   cachedDevice = device;
   cachedCharacteristic = writeChar;
 
+  // Simpan identitas printer terakhir agar mudah reconnect setelah refresh
+  if (device.id) localStorage.setItem(STORAGE_KEY_ID, device.id);
+  localStorage.setItem(STORAGE_KEY_NAME, device.name || "Printer Thermal");
+
   return { deviceName: device.name || "Printer Thermal" };
 }
 
+/**
+ * Coba sambung ulang otomatis ke printer terakhir tanpa memunculkan popup (Silent Reconnect)
+ */
+export async function tryReconnectBluetoothPrinter() {
+  if (!navigator.bluetooth) return null;
+
+  if (cachedDevice?.gatt?.connected && cachedCharacteristic) {
+    return { deviceName: cachedDevice.name || "Printer Thermal" };
+  }
+
+  // getDevices() mengembalikan daftar perangkat yang pernah diizinkan pada origin HTTPS ini
+  if (typeof navigator.bluetooth.getDevices === "function") {
+    try {
+      const devices = await navigator.bluetooth.getDevices();
+      const savedId = localStorage.getItem(STORAGE_KEY_ID);
+      const savedName = localStorage.getItem(STORAGE_KEY_NAME);
+
+      const targetDevice =
+        devices.find((d) => savedId && d.id === savedId) ||
+        devices.find((d) => savedName && d.name === savedName) ||
+        devices[0];
+
+      if (targetDevice) {
+        return await setupDeviceGatt(targetDevice);
+      }
+    } catch (err) {
+      // Abaikan jika printer sedang mati atau di luar jangkauan
+      console.warn("Silent reconnect Bluetooth dilewati:", err);
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Hubungkan perangkat Bluetooth:
+ * - Coba reconnect senyap dulu (kecuali forceNewPicker = true)
+ * - Jika belum pernah dipasangkan / gagal reconnect, buka popup pilih perangkat
+ */
+export async function connectBluetoothPrinter(forceNewPicker = false) {
+  if (!navigator.bluetooth) {
+    throw new Error(
+      "Browser ini tidak mendukung Bluetooth langsung. Gunakan Google Chrome di Android atau Desktop.",
+    );
+  }
+
+  if (!forceNewPicker) {
+    const reconnected = await tryReconnectBluetoothPrinter();
+    if (reconnected) return reconnected;
+  }
+
+  const device = await navigator.bluetooth.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: PRINTER_SERVICES,
+  });
+
+  return await setupDeviceGatt(device);
+}
 async function sendRawBytes(bytes) {
   if (!cachedCharacteristic || !cachedDevice?.gatt?.connected) {
     await connectBluetoothPrinter();
