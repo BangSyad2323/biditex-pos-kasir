@@ -177,7 +177,15 @@ class OrderController extends Controller
             $today         = Carbon::today()->format('Ymd');
             $todayCount    = Order::where('tenant_id', $tenant->id)->whereDate('created_at', Carbon::today())->count();
             $queueNumber   = $todayCount + 1;
-            $invoiceNumber = 'TRX-' . $today . '-' . str_pad($queueNumber, 4, '0', STR_PAD_LEFT);
+
+            // Sertakan tenant_id agar setiap warung punya seri nota sendiri & tidak pernah bentrok
+            $seq           = $queueNumber;
+            $invoiceNumber = 'TRX-' . $tenant->id . '-' . $today . '-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
+
+            while (Order::where('invoice_number', $invoiceNumber)->exists()) {
+                $seq++;
+                $invoiceNumber = 'TRX-' . $tenant->id . '-' . $today . '-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
+            }
 
             $order = Order::create([
                 'tenant_id'        => $tenant->id,
