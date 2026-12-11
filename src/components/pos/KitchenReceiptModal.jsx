@@ -90,7 +90,7 @@ export default function KitchenReceiptModal({ isOpen, onClose, order, tenant, se
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>{printingBt ? 'Mencetak...' : 'Cetak Dapur'}</span>
+              <span>{printingBt ? 'Mencetak..' : 'Cetak Dapur'}</span>
             </button>
             <button
               type="button"
