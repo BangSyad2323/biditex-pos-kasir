@@ -27,6 +27,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Auth context & token revocation
     Route::get('/auth/user', [AuthController::class, 'user'])->name('api.auth.user');
     Route::post('/auth/logout', [AuthController::class, 'logout'])->name('api.auth.logout');
+    Route::put('/auth/change-password', [AuthController::class, 'changePassword'])->name('api.auth.change-password');
 
     // Kategori Menu
     Route::get('/categories', [CategoryController::class, 'index']);

@@ -123,4 +123,37 @@ class AuthController extends Controller
             'message' => 'Logout berhasil. Token Sanctum dicabut.',
         ]);
     }
+
+    /**
+     * Change Authenticated User Password
+     */
+    public function changePassword(Request $request)
+    {
+        $request->validate([
+            'current_password' => 'required|string',
+            'new_password'     => 'required|string|min:6|confirmed|different:current_password',
+        ], [
+            'current_password.required' => 'Password lama wajib diisi.',
+            'new_password.required'     => 'Password baru wajib diisi.',
+            'new_password.min'          => 'Password baru minimal 6 karakter.',
+            'new_password.confirmed'    => 'Konfirmasi password baru tidak cocok.',
+            'new_password.different'    => 'Password baru tidak boleh sama dengan password lama.',
+        ]);
+
+        $user = $request->user();
+
+        if (! Hash::check($request->current_password, $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Password lama yang Anda masukkan salah.'],
+            ]);
+        }
+
+        $user->update([
+            'password' => Hash::make($request->new_password),
+        ]);
+
+        return response()->json([
+            'message' => 'Password berhasil diperbarui.',
+        ]);
+    }
 }
