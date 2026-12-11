@@ -43,6 +43,8 @@ class SettingController extends Controller
             'is_custom_price_enabled'       => 'sometimes|boolean',
             'show_product_images'           => 'sometimes|boolean',
             'paper_size'                    => 'sometimes|in:58mm,80mm',
+            'is_receipt_enabled'            => 'nullable|boolean',
+            'is_kitchen_receipt_enabled'     => 'nullable|boolean',
         ]);
 
         $tenant  = $request->user()->tenant;
@@ -60,6 +62,16 @@ class SettingController extends Controller
             }
             $qrisUrl = null;
         }
+
+        $isReceiptEnabled = $request->has('is_receipt_enabled')
+            ? filter_var($request->input('is_receipt_enabled'), FILTER_VALIDATE_BOOLEAN)
+            : ($setting->is_receipt_enabled ?? true);
+
+        $isKitchenReceiptEnabled = $isReceiptEnabled
+            ? ($request->has('is_kitchen_receipt_enabled')
+                ? filter_var($request->input('is_kitchen_receipt_enabled'), FILTER_VALIDATE_BOOLEAN)
+                : ($setting->is_kitchen_receipt_enabled ?? true))
+            : false;
 
         if ($request->hasFile('qris_image')) {
             if ($qrisUrl) {
@@ -102,7 +114,9 @@ class SettingController extends Controller
         $setting->is_online_integration_enabled = $request->boolean('is_online_integration_enabled');
         $setting->is_custom_price_enabled       = $request->boolean('is_custom_price_enabled');
         $setting->show_product_images           = $request->boolean('show_product_images', true);
-        $setting->paper_size                    = $request->input('paper_size', $setting->paper_size ?? '58mm'); 
+        $setting->paper_size                    = $request->input('paper_size', $setting->paper_size ?? '58mm');
+        $setting->is_receipt_enabled            = $isReceiptEnabled;
+        $setting->is_kitchen_receipt_enabled    = $isKitchenReceiptEnabled;
 
       if ($request->has('online_channels')) {
         $setting->online_channels = collect($request->input('online_channels', []))

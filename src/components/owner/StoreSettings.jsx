@@ -18,7 +18,8 @@ import {
   X,
   Lock,
   Eye,
-  EyeOff
+  EyeOff,
+  Printer,
 } from "lucide-react";
 
 export default function StoreSettings() {
@@ -54,6 +55,8 @@ export default function StoreSettings() {
     online_channels: defaultChannels,
     is_custom_price_enabled: false,
     show_product_images: true,
+    is_receipt_enabled: true,
+    is_kitchen_receipt_enabled: true,
   });
 
   const [pwForm, setPwForm] = useState({
@@ -104,6 +107,16 @@ export default function StoreSettings() {
           settings.show_product_images !== undefined &&
           settings.show_product_images !== null
             ? Boolean(settings.show_product_images)
+            : true,
+        is_receipt_enabled:
+          settings.is_receipt_enabled !== undefined &&
+          settings.is_receipt_enabled !== null
+            ? Boolean(settings.is_receipt_enabled)
+            : true,
+        is_kitchen_receipt_enabled:
+          settings.is_kitchen_receipt_enabled !== undefined &&
+          settings.is_kitchen_receipt_enabled !== null
+            ? Boolean(settings.is_kitchen_receipt_enabled)
             : true,
       });
       setQrisPreview(tenant.qris_url || settings.qris_url || null);
@@ -233,6 +246,14 @@ export default function StoreSettings() {
       formData.append("paper_size", form.paper_size || "58mm");
 
       // 2. Pengaturan Operasional (Boolean dikirim sebagai "1" atau "0" agar lolos validasi boolean Laravel)
+      formData.append(
+        "is_receipt_enabled",
+        form.is_receipt_enabled ? "1" : "0",
+      );
+      formData.append(
+        "is_kitchen_receipt_enabled",
+        form.is_receipt_enabled && form.is_kitchen_receipt_enabled ? "1" : "0",
+      );
       formData.append(
         "is_dine_in_enabled",
         form.is_dine_in_enabled ? "1" : "0",
@@ -403,57 +424,7 @@ export default function StoreSettings() {
             />
           </div>
 
-          {/* Ukuran Kertas Printer Thermal */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Ukuran Kertas Printer Thermal
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {[
-                {
-                  value: "58mm",
-                  title: "58 mm (Standar UMKM)",
-                  desc: "Printer Bluetooth mini / portabel (32 kolom)",
-                },
-                {
-                  value: "80mm",
-                  title: "80 mm (Kertas Lebar)",
-                  desc: "Printer kasir meja / Smartcom SM802 (48 kolom)",
-                },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setForm({ ...form, paper_size: opt.value })}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                    form.paper_size === opt.value
-                      ? "bg-amber-50/80 border-amber-500 ring-1 ring-amber-500/30"
-                      : "bg-slate-50 border-slate-200 hover:bg-slate-100"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-900">
-                      {opt.title}
-                    </span>
-                    <span
-                      className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                        form.paper_size === opt.value
-                          ? "border-amber-600 bg-amber-500"
-                          : "border-slate-300 bg-white"
-                      }`}
-                    >
-                      {form.paper_size === opt.value && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      )}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {opt.desc}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
+         
 
           {/* Upload Foto QRIS Toko */}
           <div className="pt-2 border-t border-slate-100">
@@ -827,6 +798,129 @@ export default function StoreSettings() {
               </label>
             </div>
           </div>
+        </div>
+
+        {/* Pengaturan Fitur Struk & Nota Dapur */}
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3.5">
+          {/* Toggle Utama: Aktifkan Fitur Struk */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Printer className="w-4 h-4 text-amber-600 shrink-0" />
+              <div>
+                <span className="text-xs font-bold text-slate-900">
+                  Aktifkan Cetak Struk Transaksi
+                </span>
+                <p className="text-[11px] text-slate-500">
+                  Nonaktifkan jika toko tidak memakai printer / struk fisik saat
+                  transaksi
+                </p>
+              </div>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={form.is_receipt_enabled}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setForm({
+                    ...form,
+                    is_receipt_enabled: checked,
+                    is_kitchen_receipt_enabled: checked
+                      ? form.is_kitchen_receipt_enabled
+                      : false,
+                  });
+                }}
+                className="sr-only peer"
+              />
+              <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+            </label>
+          </div>
+
+          {/* Opsi Lanjutan Struk (Muncul jika Struk ON) */}
+          {form.is_receipt_enabled && (
+            <div className="space-y-3.5 pt-3 border-t border-slate-200">
+              {/* Sub-Toggle: Nota Dapur */}
+              <div className="flex items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200">
+                <div>
+                  <span className="text-xs font-bold text-slate-800">
+                    Cetak Nota Dapur (Kitchen Ticket)
+                  </span>
+                  <p className="text-[11px] text-slate-500">
+                    Cetak tiket antrean tanpa harga untuk bagian dapur setelah
+                    struk pelanggan
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={form.is_kitchen_receipt_enabled}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        is_kitchen_receipt_enabled: e.target.checked,
+                      })
+                    }
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                </label>
+              </div>
+
+              {/* Ukuran Kertas Printer Thermal */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Ukuran Kertas Printer Thermal
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      value: "58mm",
+                      title: "58 mm (Standar UMKM)",
+                      desc: "Printer Bluetooth mini / portabel (32 kolom)",
+                    },
+                    {
+                      value: "80mm",
+                      title: "80 mm (Kertas Lebar)",
+                      desc: "Printer kasir meja / Smartcom SM802 (48 kolom)",
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        setForm({ ...form, paper_size: opt.value })
+                      }
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        form.paper_size === opt.value
+                          ? "bg-amber-50/80 border-amber-500 ring-1 ring-amber-500/30"
+                          : "bg-white border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900">
+                          {opt.title}
+                        </span>
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
+                            form.paper_size === opt.value
+                              ? "border-amber-600 bg-amber-500"
+                              : "border-slate-300 bg-white"
+                          }`}
+                        >
+                          {form.paper_size === opt.value && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                          )}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {opt.desc}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Submit Button */}

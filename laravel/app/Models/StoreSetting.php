@@ -22,7 +22,9 @@ class StoreSetting extends Model
         'online_channels',
         'show_product_images',
         'is_custom_price_enabled' => 'boolean',
-        'paper_size',          // Added
+        'paper_size',
+        'is_receipt_enabled',
+        'is_kitchen_receipt_enabled',          // Added
     ];
 
     protected $casts = [
@@ -33,6 +35,8 @@ class StoreSetting extends Model
         'dine_in_fee_value'              => 'decimal:2',
         'takeaway_fee_value'             => 'decimal:2',
         'show_product_images'             => 'boolean',
+        'is_receipt_enabled'            => 'boolean',
+        'is_kitchen_receipt_enabled'    => 'boolean',
     ];
 
     public function tenant(): BelongsTo

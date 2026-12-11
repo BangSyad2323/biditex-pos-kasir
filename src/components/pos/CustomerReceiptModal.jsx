@@ -1,10 +1,38 @@
-import React from 'react';
-import { Printer, X, Globe, Utensils, Package } from 'lucide-react';
+import React, { useState } from 'react';
+import { Printer, X } from 'lucide-react';
+import {
+  printOrderBluetooth,
+  isBluetoothPrinterConnected,
+  tryReconnectBluetoothPrinter,
+} from '../../utils/bluetoothPrinter';
 
 export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, settings }) {
+  const [printingBt, setPrintingBt] = useState(false);
+
   if (!isOpen || !order) return null;
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    try {
+      if (!isBluetoothPrinterConnected()) {
+        await tryReconnectBluetoothPrinter();
+      }
+
+      if (isBluetoothPrinterConnected()) {
+        setPrintingBt(true);
+        await printOrderBluetooth({
+          order,
+          tenant,
+          settings,
+          mode: 'customer',
+        });
+        return;
+      }
+    } catch (err) {
+      alert(err.message || 'Gagal mencetak via Bluetooth, beralih ke print browser.');
+    } finally {
+      setPrintingBt(false);
+    }
+
     window.print();
   };
 
@@ -54,17 +82,20 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
         {/* Modal Top Actions */}
         <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 print:hidden">
           <span className="font-bold text-xs text-slate-800 uppercase tracking-wider">
-            Struk Pelanggan (Customer Receipt)
+            Struk Pelanggan
           </span>
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              disabled={printingBt}
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Cetak</span>
+              <span>{printingBt ? 'Mencetak...' : 'Cetak'}</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
               className="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
             >
@@ -81,7 +112,7 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
           {/* Header Toko */}
           <div className="text-center space-y-1">
             <h2 className="font-bold text-base font-sans text-slate-900 tracking-tight">
-              {tenant?.name || 'Restoran Berkah Nusantara'}
+              {tenant?.name || 'KasirKu Digital'}
             </h2>
             <p className="text-[10px] text-slate-500">{tenant?.branch || 'Cabang Utama'}</p>
             {tenant?.address && <p className="text-[10px] text-slate-500">{tenant.address}</p>}
@@ -110,30 +141,24 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
               <span>Kasir:</span>
               <span>{order.cashier_name}</span>
             </div>
-
-            {/* Pelanggan / Driver */}
             <div className="flex justify-between">
               <span>{isOnline ? 'Driver / Pemesan:' : 'Pelanggan:'}</span>
               <span className="font-bold text-slate-900">{order.customer_name}</span>
             </div>
-
-            {/* ID Resi Pesanan Online */}
             {isOnline && order.online_order_id && (
               <div className="flex justify-between text-blue-900 font-bold">
                 <span>No. Resi / Order ID:</span>
                 <span>{order.online_order_id}</span>
               </div>
             )}
-
-            {/* Tipe Layanan */}
             <div className="flex justify-between">
               <span>Layanan:</span>
               <span className="font-bold uppercase text-slate-900">
                 {order.order_type === 'dine_in'
                   ? `DINE-IN ${order.table_number ? `(Meja ${order.table_number})` : ''}`
                   : order.order_type === 'takeaway'
-                  ? 'TAKEAWAY (BUNGKUS)'
-                  : `ONLINE (${order.online_channel || 'DELIVERY'})`}
+                    ? 'TAKEAWAY (BUNGKUS)'
+                    : `ONLINE (${order.online_channel || 'DELIVERY'})`}
               </span>
             </div>
           </div>
@@ -145,7 +170,6 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
             {order.items?.map((item, idx) => (
               <div key={idx} className="space-y-0.5">
                 {isOnline ? (
-                  /* Tampilan Khusus Online: Tanpa harga satuan & subtotal menu */
                   <>
                     <div className="flex justify-between font-semibold">
                       <span>{item.name}</span>
@@ -156,7 +180,6 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
                     )}
                   </>
                 ) : (
-                  /* Tampilan Dine-In & Takeaway: Lengkap dengan harga */
                   <>
                     <div className="flex justify-between font-semibold">
                       <span>{item.name}</span>
@@ -172,7 +195,6 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
                     </div>
                   </>
                 )}
-
                 {item.notes && (
                   <div className="text-[10px] text-amber-700 italic">* Catatan: {item.notes}</div>
                 )}
@@ -204,7 +226,6 @@ export default function CustomerReceiptModal({ isOpen, onClose, order, tenant, s
                 )}
               </>
             )}
-
             <div
               className={`flex justify-between font-bold text-sm text-slate-900 ${
                 !isOnline ? 'pt-1 border-t border-slate-200' : ''
